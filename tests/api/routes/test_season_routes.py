@@ -1,0 +1,388 @@
+"""
+Unit Tests for the Season API Routes.
+"""
+
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi import status
+
+from src.api.constants import SeasonFarmlandStage, SeasonStatus
+from src.api.core.repositories import (
+    CropRepository,
+    FarmlandRepository,
+    FarmRepository,
+    SeasonFarmlandRepository,
+    SeasonRepository,
+)
+from src.api.services.metrics import MetricService
+from src.config import settings
+from tests.conftest import UNIT_TESTING_USER
+
+
+@pytest.mark.usefixtures("client", "session")
+class TestSeasonRoutes:
+    @staticmethod
+    def season_url(farm_id: UUID, number: int | None = None, suffix: str = "") -> str:
+        """season url util method"""
+        number_path = f"/{number}" if number is not None else ""
+        return f"{settings.API_V1_STR}/farms/{farm_id}/seasons{number_path}{suffix}"
+
+    @pytest.fixture
+    def farm_repository(self, db):
+        """Farm Repository Instance fixture."""
+        return FarmRepository(db)
+
+    @pytest.fixture
+    def season_repository(self, db):
+        """Season Repository Instance fixture."""
+        return SeasonRepository(db)
+
+    @pytest.fixture
+    def season_farmland_repository(self, db):
+        """SeasonFarmland Repository Instance fixture."""
+        return SeasonFarmlandRepository(db)
+
+    @pytest.fixture
+    def farmland_repository(self, db):
+        """Farmland Repository Instance fixture."""
+        return FarmlandRepository(db)
+
+    def test_get_seasons_for_a_farm(self, client, session, farms, active_season):
+        """
+        Test that a farm's seasons can be retrieved, ordered by number.
+        :param active_season: active season fixture.
+        """
+        result = client.get(self.season_url(farm_id=farms[0].id))
+
+        assert result.status_code == status.HTTP_200_OK
+        assert result.json()["count"] == 1
+        assert result.json()["seasons"][0]["number"] == 1
+        assert result.json()["seasons"][0]["status"] == "active"
+
+    def test_get_seasons_for_a_different_users_farm(self, client, session, farm_repository):
+        """
+        Test that getting seasons for a farm owned by a different user returns a 403.
+        """
+        other_farm = farm_repository.create(
+            name="someone else's farm",
+            description="description",
+            map_name="map",
+            owner_id=uuid4(),
+        )
+
+        result = client.get(self.season_url(farm_id=other_farm.id))
+
+        assert result.status_code == status.HTTP_403_FORBIDDEN
+        assert result.json() == {
+            "detail": f"{UNIT_TESTING_USER} does not have access to this farm."
+        }
+
+    def test_create_planned_season(
+        self, client, session, farms, active_season, base_game_farmlands, season_farmland_repository
+    ):
+        """
+        Test that creating the planned season creates cards for every currently
+        owned farmland (numbers 1 and 2), but not the unowned one (number 3).
+        """
+        result = client.post(self.season_url(farm_id=farms[0].id))
+
+        assert result.status_code == status.HTTP_201_CREATED
+        assert result.json()["number"] == 2
+        assert result.json()["status"] == "planned"
+
+        planned_season_id = UUID(result.json()["id"])
+        cards = season_farmland_repository.get_all_for_season(planned_season_id)
+        owned_numbers = {farmland.number for farmland in base_game_farmlands if farmland.owned}
+
+        assert {card.farmland.number for card in cards} == owned_numbers
+
+    def test_create_planned_season_when_one_already_exists_returns_409(
+        self, client, session, farms, active_season
+    ):
+        """
+        Test that creating a second planned season returns a 409 conflict.
+        """
+        first_result = client.post(self.season_url(farm_id=farms[0].id))
+        assert first_result.status_code == status.HTTP_201_CREATED
+
+        second_result = client.post(self.season_url(farm_id=farms[0].id))
+        assert second_result.status_code == status.HTTP_409_CONFLICT
+
+    def test_get_season_board(self, client, session, farms, active_season, season_cards):
+        """
+        Test that a season's board returns every card, with the farmland's
+        details, crop, stage and flags.
+        """
+        result = client.get(self.season_url(farm_id=farms[0].id, number=active_season.number))
+
+        assert result.status_code == status.HTTP_200_OK
+        assert result.json()["number"] == 1
+        assert len(result.json()["cards"]) == len(season_cards)
+
+        card_json = next(card for card in result.json()["cards"] if card["farmland_number"] == 1)
+        assert card_json["crop"] is None
+        assert card_json["stage"] == "not_started"
+        assert card_json["limed"] is False
+
+    def test_get_season_board_filtered_by_stage(
+        self, client, session, farms, active_season, season_cards, season_farmland_repository
+    ):
+        """
+        Test that the 'stage' query filters the board's cards.
+        """
+        card = season_cards[0]
+        season_farmland_repository.update(card, stage=SeasonFarmlandStage.SOWN)
+
+        result = client.get(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}?stage=sown"
+        )
+        assert result.status_code == status.HTTP_200_OK
+        assert len(result.json()["cards"]) == 1
+        assert result.json()["cards"][0]["farmland_number"] == card.farmland.number
+
+    def test_get_season_that_does_not_exist_returns_404(self, client, session, farms):
+        """
+        Test that requesting a season number that doesn't exist returns a 404.
+        """
+        result = client.get(self.season_url(farm_id=farms[0].id, number=99))
+        assert result.status_code == status.HTTP_404_NOT_FOUND
+
+    def test_start_season(
+        self, client, session, farms, active_season, base_game_farmlands, season_repository
+    ):
+        """
+        Test starting a planned season completes the current active season and
+        activates the new one, creating cards for owned farmlands.
+        """
+        create_result = client.post(self.season_url(farm_id=farms[0].id))
+        planned_number = create_result.json()["number"]
+
+        start_result = client.post(
+            self.season_url(farm_id=farms[0].id, number=planned_number, suffix="/start")
+        )
+        assert start_result.status_code == status.HTTP_204_NO_CONTENT
+
+        completed_season = season_repository.get_by_number(farms[0].id, active_season.number)
+        new_active_season = season_repository.get_by_number(farms[0].id, planned_number)
+
+        assert completed_season.status == SeasonStatus.COMPLETED
+        assert completed_season.completed_at is not None
+        assert new_active_season.status == SeasonStatus.ACTIVE
+        assert new_active_season.started_at is not None
+
+    def test_start_season_that_is_not_planned_returns_409(
+        self, client, session, farms, active_season
+    ):
+        """
+        Test that starting a season that isn't 'planned' returns a 409 conflict.
+        """
+        result = client.post(
+            self.season_url(farm_id=farms[0].id, number=active_season.number, suffix="/start")
+        )
+        assert result.status_code == status.HTTP_409_CONFLICT
+
+    def test_get_season_farmland_card(self, client, session, farms, active_season, season_cards):
+        """
+        Test that a single season farmland card can be retrieved by its farmland number.
+        """
+        card = season_cards[0]
+
+        result = client.get(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}"
+            f"/farmlands/{card.farmland.number}"
+        )
+
+        assert result.status_code == status.HTTP_200_OK
+        assert result.json()["farmland_number"] == card.farmland.number
+        assert result.json()["stage"] == "not_started"
+
+    def test_get_season_farmland_card_that_does_not_exist_returns_404(
+        self, client, session, farms, active_season
+    ):
+        """
+        Test that getting a card for an unowned farmland (with no card) returns a 404.
+        """
+        result = client.get(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/3"
+        )
+        assert result.status_code == status.HTTP_404_NOT_FOUND
+
+    def test_update_season_farmland_card_sets_crop_stage_and_flags(
+        self, client, session, farms, active_season, mock_crop_data
+    ):
+        """
+        Test updating a card's crop, cover crop, stage, flags and notes.
+        """
+        payload = {
+            "crop": "Wheat",
+            "cover_crop": "Clover",
+            "stage": "sown",
+            "limed": True,
+            "slurry": True,
+            "notes": "Looking good.",
+        }
+
+        result = client.put(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1",
+            json=payload,
+        )
+
+        assert result.status_code == status.HTTP_200_OK
+        assert result.json()["crop"] == "Wheat"
+        assert result.json()["cover_crop"] == "Clover"
+        assert result.json()["stage"] == "sown"
+        assert result.json()["limed"] is True
+        assert result.json()["slurry"] is True
+        assert result.json()["notes"] == "Looking good."
+
+    def test_update_season_farmland_card_clears_crop_when_null(
+        self, client, session, farms, active_season, mock_crop_data
+    ):
+        """
+        Test that explicitly setting 'crop' to null clears the card's crop.
+        """
+        url = f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1"
+
+        set_result = client.put(url, json={"crop": "Wheat"})
+        assert set_result.json()["crop"] == "Wheat"
+
+        clear_result = client.put(url, json={"crop": None})
+        assert clear_result.status_code == status.HTTP_200_OK
+        assert clear_result.json()["crop"] is None
+
+    def test_update_season_farmland_card_with_unknown_crop_returns_404(
+        self, client, session, farms, active_season, mock_crop_data
+    ):
+        """
+        Test that an unknown crop type returns a 404.
+        """
+        result = client.put(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1",
+            json={"crop": "Not A Real Crop"},
+        )
+        assert result.status_code == status.HTTP_404_NOT_FOUND
+
+    def test_update_season_farmland_card_for_a_farmland_that_does_not_exist_returns_404(
+        self, client, session, farms, active_season
+    ):
+        """
+        Test that updating a card for a farmland number that doesn't exist at
+        all on the farm returns a 404.
+        """
+        result = client.put(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/99",
+            json={"notes": "Nope."},
+        )
+        assert result.status_code == status.HTTP_404_NOT_FOUND
+
+    def test_update_season_farmland_card_creates_card_if_missing(
+        self, client, session, farms, active_season, base_game_farmlands, farmland_repository
+    ):
+        """
+        Test that updating a card for an owned farmland without an existing card
+        creates it.
+        """
+        unowned = next(farmland for farmland in base_game_farmlands if not farmland.owned)
+        farmland_repository.update(unowned, owned=True)
+
+        result = client.put(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}"
+            f"/farmlands/{unowned.number}",
+            json={"notes": "New card."},
+        )
+
+        assert result.status_code == status.HTTP_200_OK
+        assert result.json()["farmland_number"] == unowned.number
+        assert result.json()["notes"] == "New card."
+
+    def test_update_season_farmland_card_for_unowned_farmland_returns_409(
+        self, client, session, farms, active_season, base_game_farmlands
+    ):
+        """
+        Test that updating a card for a farmland that isn't owned returns a 409.
+        """
+        unowned = next(farmland for farmland in base_game_farmlands if not farmland.owned)
+
+        result = client.put(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}"
+            f"/farmlands/{unowned.number}",
+            json={"notes": "Shouldn't work."},
+        )
+        assert result.status_code == status.HTTP_409_CONFLICT
+
+    def test_update_season_farmland_card_sets_and_clears_harvested_at(
+        self, client, session, farms, active_season
+    ):
+        """
+        Test that setting a card's stage to 'harvested' sets 'harvested_at', and
+        moving it off 'harvested' clears it again.
+        """
+        url = f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1"
+
+        harvested_result = client.put(url, json={"stage": "harvested"})
+        assert harvested_result.json()["harvested_at"] is not None
+
+        unharvested_result = client.put(url, json={"stage": "sown"})
+        assert unharvested_result.json()["harvested_at"] is None
+
+    def test_update_season_farmland_card_on_completed_season_returns_409(
+        self, client, session, farms, active_season, season_repository
+    ):
+        """
+        Test that editing a card on a completed season returns a 409 conflict.
+        """
+        create_result = client.post(self.season_url(farm_id=farms[0].id))
+        planned_number = create_result.json()["number"]
+        client.post(self.season_url(farm_id=farms[0].id, number=planned_number, suffix="/start"))
+
+        result = client.put(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1",
+            json={"notes": "Too late."},
+        )
+        assert result.status_code == status.HTTP_409_CONFLICT
+
+    async def test_get_season_metrics(
+        self, client, session, farms, active_season, mock_crop_data, db
+    ):
+        """
+        Test a season's metrics against a hand calculation: one card (farmland 1,
+        15.0ha) gets a crop assigned, the other (farmland 2, 20.0ha) doesn't.
+        """
+        client.put(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1",
+            json={"crop": "Wheat"},
+        )
+
+        result = client.get(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/metrics"
+        )
+        assert result.status_code == status.HTTP_200_OK
+        metrics = result.json()
+
+        assert metrics["total_area_ha"] == 35.0
+        assert metrics["farmed_area_ha"] == 15.0
+        assert metrics["crop_split"] == [{"crop": "Wheat", "area_ha": 15.0, "percent": 100.0}]
+
+        assert metrics["stage_progress"]["not_started"] == 2
+        for stage in SeasonFarmlandStage:
+            if stage != SeasonFarmlandStage.NOT_STARTED:
+                assert metrics["stage_progress"][stage.value] == 0
+
+        farmland_repository = FarmlandRepository(db)
+        crop_repository = CropRepository(db)
+        metric_service = MetricService(db)
+
+        farmland = farmland_repository.get_farmland_by_number(1, farms[0].id)
+        crop = crop_repository.get_by_type("Wheat")
+        expected_estimates = await metric_service.build_estimates(farmland, crop)
+
+        assert metrics["estimates"]["potential_yield"] == (
+            expected_estimates.estimated_yield.potential_yield
+        )
+        assert metrics["estimates"]["seed_usage"] == (
+            expected_estimates.estimated_seed_usage.seed_usage
+        )
+        assert metrics["estimates"]["fertilizer_costs"] == (
+            expected_estimates.estimated_fertilizer_usage.fertilizer_costs
+        )

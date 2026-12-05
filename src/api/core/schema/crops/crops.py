@@ -1,7 +1,4 @@
-from datetime import datetime
-from uuid import UUID
-
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, field_validator
 
 from src.api.core.schema.validators import Validators
 
@@ -29,29 +26,18 @@ class CropModel(BaseModel):
         return Validators.validate_months(value)
 
 
-class CropRequest(BaseModel):
+class CropResponse(CropModel):
     """
-    Pydantic model for creating (planting) a crop in a field.
-    """
-
-    crop_type: str = Field(alias="type")
-    ground_type: str | None = None
-
-
-class CropResponse(BaseModel):
-    """
-    Response model for returning a FieldCrop that's associated with a Farm and Field.
+    Response model for a singular crop, including its database id.
     """
 
-    id: UUID
-    crop_type: str
-    planted_at: datetime
+    id: int
 
 
 class CropsResponse(BaseModel):
     """
-    Response model for returning multiple field crops.
+    Response model for returning all crops.
     """
 
     crops: list[CropResponse]
-    count: int | None = None
+    count: int

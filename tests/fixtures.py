@@ -8,10 +8,17 @@ from decimal import Decimal
 
 import pytest
 
-from src.api.constants import FarmTypes, FertilizerStates, WeedStates
+from src.api.constants import FarmTypes, FertilizerStates, SeasonStatus, WeedStates
 from src.api.core.db.models.farmlands import BaseGameFarmlandState, Farmland, PrecisionFarmlandState
 from src.api.core.db.models.farms import Farm
-from src.api.core.repositories import FarmlandRepository, FarmRepository, Repository
+from src.api.core.db.models.seasons import Season, SeasonFarmland
+from src.api.core.repositories import (
+    FarmlandRepository,
+    FarmRepository,
+    Repository,
+    SeasonFarmlandRepository,
+    SeasonRepository,
+)
 from src.api.services.tasks_service import TaskService
 
 
@@ -280,6 +287,43 @@ def precision_farming_farmland(precision_farming_farmlands) -> Farmland:
     :param precision_farming_farmlands: precision farming farmlands fixture.
     """
     return precision_farming_farmlands[0]
+
+
+@pytest.fixture
+def active_season(farms, base_game_farmlands, db) -> Season:
+    """
+    Fixture for an active season (number 1) on the base game farm, with cards
+    for its owned farmlands (numbers 1 and 2; number 3 is unowned and has no card).
+    :param farms: farms fixture.
+    :param base_game_farmlands: base game farmlands fixture.
+    :param db: database session fixture.
+    :return: (Season) the active season.
+    """
+    season_repository = SeasonRepository(db)
+    season_farmland_repository = SeasonFarmlandRepository(db)
+
+    season = season_repository.create(
+        farm_id=farms[0].id,
+        number=1,
+        status=SeasonStatus.ACTIVE,
+        started_at=datetime.datetime.now(),
+    )
+
+    owned_ids = [farmland.id for farmland in base_game_farmlands if farmland.owned]
+    season_farmland_repository.bulk_create_cards(season.id, owned_ids)
+
+    return season
+
+
+@pytest.fixture
+def season_cards(active_season, db) -> list[SeasonFarmland]:
+    """
+    Fixture for the season farmland 'cards' on the active season's board.
+    :param active_season: active season fixture.
+    :param db: database session fixture.
+    :return: a list of cards.
+    """
+    return SeasonFarmlandRepository(db).get_all_for_season(active_season.id)
 
 
 @pytest.fixture

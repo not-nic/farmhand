@@ -41,3 +41,24 @@ class TaskRepository(Repository[Task]):
             .filter(Task.completed.is_(False), and_(Task.farm_id == farm_id))
             .all()
         )
+
+    def filter_tasks(
+        self,
+        tasks: list[Task],
+        farmland_id: UUID | None = None,
+        season_id: UUID | None = None,
+    ) -> list[Task]:
+        """
+        Filter an already-fetched list of tasks by farmland_id and/or season_id.
+        :param tasks: the tasks to filter.
+        :param farmland_id: only tasks linked to this farmland.
+        :param season_id: only tasks linked to this season.
+        :return: the filtered list of tasks.
+        """
+        if farmland_id is not None:
+            tasks = [task for task in tasks if task.farmland_id == farmland_id]
+
+        if season_id is not None:
+            tasks = [task for task in tasks if task.season_id == season_id]
+
+        return tasks

@@ -1,3 +1,3 @@
-from .farms import FarmRequest, FarmResponse, FarmsResponse, FarmUpdate
+from .farms import FarmMetricsResponse, FarmRequest, FarmResponse, FarmsResponse, FarmUpdate
 
-__all__ = ["FarmRequest", "FarmUpdate", "FarmResponse", "FarmsResponse"]
+__all__ = ["FarmRequest", "FarmUpdate", "FarmResponse", "FarmsResponse", "FarmMetricsResponse"]

@@ -12,8 +12,7 @@ if TYPE_CHECKING:
 
 class BaseGameFarmlandState(SqlAlchemyBase):
     """
-    Database Model for a BaseGameFarmlandState, the base-game specific work
-    state for a farmland.
+    Database Model for a farmland's base game work state.
 
     Attributes:
         id: the UUID of the farmland this state belongs to.

@@ -10,6 +10,7 @@ Routes:
     - GET /farms/{farm_id}: get a farm by its UUID.
     - PATCH /farms/{farm_id}: update a farm.
     - DELETE /farms/{farm_id} delete a farm.
+    - GET /farms/{farm_id}/metrics: get a farm's farm-wide metrics.
 
 Dependencies:
     - CurrentUser: Fetches the current authenticated user.
@@ -19,7 +20,13 @@ Dependencies:
 from fastapi import APIRouter, HTTPException, status
 
 from src.api.core.dependencies import CurrentFarm, CurrentUser, SessionDep
-from src.api.core.schema.farms import FarmRequest, FarmResponse, FarmsResponse, FarmUpdate
+from src.api.core.schema.farms import (
+    FarmMetricsResponse,
+    FarmRequest,
+    FarmResponse,
+    FarmsResponse,
+    FarmUpdate,
+)
 from src.api.exceptions.farmhand_data_api_exceptions import ServiceUnavailableError
 from src.api.services.farm_service import FarmService
 
@@ -27,7 +34,7 @@ router = APIRouter(prefix="/farms", tags=["Farms"])
 
 
 @router.post(
-    "/",
+    "",
     response_model=FarmResponse,
     status_code=status.HTTP_201_CREATED,
 )
@@ -62,7 +69,7 @@ async def create_farm(
 
 
 @router.get(
-    "/",
+    "",
     response_model=FarmsResponse,
     status_code=status.HTTP_200_OK,
 )
@@ -124,3 +131,19 @@ async def delete_farm(db: SessionDep, farm: CurrentFarm) -> None:
     :return: No Content
     """
     FarmService(db).delete_farm(farm)
+
+
+@router.get(
+    "/{id}/metrics",
+    response_model=FarmMetricsResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def get_farm_metrics(db: SessionDep, farm: CurrentFarm) -> FarmMetricsResponse:
+    """
+    Get a farm's farm-wide metrics: owned area/count, total and farmable
+    farmland counts, and the current active season's number.
+    :param db: database session dependency.
+    :param farm: Dependency for the Current Farm.
+    :return: (FarmMetricsResponse) the farm's metrics.
+    """
+    return FarmService(db).get_metrics(farm)

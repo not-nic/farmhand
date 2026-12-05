@@ -65,3 +65,15 @@ class FarmsResponse(BaseModel):
 
     farms: list[FarmResponse]
     count: int
+
+
+class FarmMetricsResponse(BaseModel):
+    """
+    Response model for a farm's farm-wide metrics.
+    """
+
+    owned_area_ha: float
+    owned_farmland_count: int
+    total_farmland_count: int
+    farmable_farmland_count: int
+    active_season_number: int | None = None
