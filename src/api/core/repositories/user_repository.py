@@ -3,7 +3,6 @@ User Repository containing user database interactions.
 see: base_repository.py to see the base repository to inherit from.
 """
 
-
 from sqlalchemy.orm import Session
 
 from src.api.core.db.models import User

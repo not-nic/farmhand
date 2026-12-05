@@ -23,7 +23,10 @@ class TaskUpdate(BaseModel):
     Request model for updating a task.
     """
 
-    content: Annotated[str, StringConstraints(min_length=10, max_length=280, strip_whitespace=True)] | None = None
+    content: (
+        Annotated[str, StringConstraints(min_length=10, max_length=280, strip_whitespace=True)]
+        | None
+    ) = None
     completed: bool | None = False
 
 

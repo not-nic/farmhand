@@ -18,6 +18,7 @@ class DataApiService:
     Class containing the Data API Service which is used to communicate
     with the farmhand-data-api, to get information from the game files or modhub.
     """
+
     def __init__(self, url: str | None = None):
         self.data_api_url = settings.DATA_API_URL or url
 
@@ -33,7 +34,9 @@ class DataApiService:
             return MapModel(**response.json())
         return None
 
-    async def _make_request(self, method: str, endpoint: str, params: dict | None = None) -> Response:
+    async def _make_request(
+        self, method: str, endpoint: str, params: dict | None = None
+    ) -> Response:
         """
         Reusable HTTP request method using httpx.
         :param method: HTTP method as a string (e.g. "GET").

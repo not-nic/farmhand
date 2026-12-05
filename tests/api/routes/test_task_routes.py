@@ -132,4 +132,3 @@ class TestTaskRoutes:
 
         assert result.status_code == status.HTTP_200_OK
         assert TaskResponse(**task.to_dict()).model_dump(mode="json") == result.json()
-
