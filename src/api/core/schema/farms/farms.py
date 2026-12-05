@@ -12,19 +12,23 @@ from src.api.constants import Difficulty, FarmTypes
 
 class FarmRequest(BaseModel):
     """
-    Request model for creating a farm.
+    Request model to create a farm with a custom map.
     """
+
     model_config = ConfigDict(extra="forbid")
 
+    name: str | None = None
+    description: str | None = None
+    map_id: int
     farm_type: FarmTypes = Field(default=FarmTypes.BASE)
     difficulty: Difficulty = Field(default=Difficulty.MEDIUM)
-    map_id: int
 
 
 class FarmUpdate(BaseModel):
     """
-    Request model for creating a farm.
+    Request model for updating a farm.
     """
+
     model_config = ConfigDict(extra="forbid")
 
     name: str | None = None
@@ -36,6 +40,7 @@ class FarmResponse(BaseModel):
     """
     Response model for returning a singular farm.
     """
+
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
@@ -43,6 +48,11 @@ class FarmResponse(BaseModel):
     farm_type: FarmTypes
     map_name: str
     map_id: int | None
+    map_category: str | None = None
+    map_width: int | None = None
+    map_height: int | None = None
+    map_overview_uri: str | None = None
+    map_icon_uri: str | None = None
     description: str
     created_at: datetime
     difficulty: Difficulty

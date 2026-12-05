@@ -1,5 +1,5 @@
 """
-Pydantic schema for field metrics
+Pydantic schema for farmland metrics.
 """
 
 from pydantic import BaseModel
@@ -8,7 +8,7 @@ from pydantic import BaseModel
 class PotentialYieldModel(BaseModel):
     """
     Pydantic model for the potential yield and profit for
-    the crop growing in the field.
+    the crop growing on the farmland.
     """
 
     potential_yield: float
@@ -18,7 +18,7 @@ class PotentialYieldModel(BaseModel):
 class SeedUsageModel(BaseModel):
     """
     Pydantic model for the estimated seed usage and
-    costs for planting a crop in a field.
+    costs for planting a crop on a farmland.
     """
 
     seed_usage: float
@@ -28,11 +28,11 @@ class SeedUsageModel(BaseModel):
 class FertilizerUsageModel(BaseModel):
     """
     Pydantic model for the estimated fertilizer usage
-    and costs for fertilizing a field.
+    and costs for fertilizing a farmland.
     """
 
     fertilizer_usage: float
-    fertilize_costs: float
+    fertilizer_costs: float
 
 
 class MetricsResponseModel(BaseModel):

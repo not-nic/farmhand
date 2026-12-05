@@ -7,7 +7,8 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import status
 
-from src.api.core.repositories import FarmRepository
+from src.api.constants import FarmTypes
+from src.api.core.repositories import FarmlandRepository, FarmRepository
 from src.api.exceptions.farmhand_data_api_exceptions import ServiceUnavailableError
 from src.config import settings
 from tests.conftest import UNIT_TESTING_USER
@@ -25,6 +26,15 @@ class TestFarmRoutes:
         :return: Farm repository instance.
         """
         return FarmRepository(db)
+
+    @pytest.fixture
+    def farmland_repository(self, db):
+        """
+        Farmland Repository Instance fixture.
+        :param db: Database session fixture.
+        :return: Farmland repository instance.
+        """
+        return FarmlandRepository(db)
 
     def test_get_multiple_farms(self, client, session, farms):
         """
@@ -91,24 +101,85 @@ class TestFarmRoutes:
         result = client.get(f"{self.url}/{farm.id}")
 
         assert result.status_code == status.HTTP_403_FORBIDDEN
-        assert result.json() == {"detail": f"{UNIT_TESTING_USER} does not have access to this farm."}
+        assert result.json() == {
+            "detail": f"{UNIT_TESTING_USER} does not have access to this farm."
+        }
 
-    def test_create_farm_by_map_id(
-            self,
-            client,
-            session,
-            mock_map_response,
-            unit_test_user,
-            farm_repository
+    def test_create_farm_by_map_id_snapshots_the_map_and_its_farmlands(
+        self,
+        client,
+        session,
+        mock_map_response,
+        unit_test_user,
+        farm_repository,
+        farmland_repository,
     ):
         """
-        Test creating a farm by a map_id and validate it is in the database.
+        Test creating a farm by a map_id imports a snapshot of the map (size, assets,
+        category) and every one of its farmlands, with 'default' farmlands starting owned.
         :param client: FastAPI test client
         :param session: the user's session
-        :param mock_map_response: fixture to create a map
+        :param mock_map_response: fixture mocking the data-api map response
+        :param farm_repository: farm repository fixture.
+        :param farmland_repository: farmland repository fixture.
+        """
+        _, mock_response = mock_map_response
+        payload = {"map_id": 123456}
+
+        result = client.post(self.url, json=payload)
+        assert result.status_code == status.HTTP_201_CREATED
+
+        result_json = result.json()
+        expected_farm = farm_repository.get_by_id(UUID(result_json["id"]))
+
+        assert expected_farm.map_name == "custom-map-1"
+        assert expected_farm.map_id == 123456
+        assert expected_farm.name == "custom-map-1 Farm"
+        assert expected_farm.difficulty == "MEDIUM"
+        assert expected_farm.farm_type == "base"
+        assert (
+            expected_farm.description
+            == f"{unit_test_user.username}'s new farm on custom-map-1-1.0.0.0"
+        )
+
+        assert expected_farm.map_category == "European Maps"
+        assert expected_farm.map_width == 2048
+        assert expected_farm.map_height == 2048
+        assert expected_farm.map_overview_uri == "s3://farmhand/custom-map-1/overview.png"
+        assert expected_farm.map_icon_uri == "s3://farmhand/custom-map-1/icon.png"
+
+        farmlands = farmland_repository.get_all_for_farm(expected_farm.id)
+        assert len(farmlands) == len(mock_response["farmlands"])
+
+        for farmland, expected in zip(
+            sorted(farmlands, key=lambda f: f.number), mock_response["farmlands"], strict=True
+        ):
+            assert farmland.number == expected["number"]
+            assert farmland.starting == expected["default"]
+            assert farmland.owned == expected["default"]
+            assert float(farmland.size_ha) == expected["size_ha"]
+            assert farmland.coordinates == expected["coordinates"]
+            assert farmland.soil_types == expected["soil_types"]
+            assert farmland.area_types == expected["area_types"]
+            # a base game farm creates a base_game_state subrow for every farmland.
+            assert farmland.base_game_state is not None
+            assert farmland.precision_state is None
+
+    def test_create_farm_with_custom_name_and_description(
+        self, client, session, mock_map_response, farm_repository
+    ):
+        """
+        Test that a custom name and description can be provided when creating a farm,
+        overriding the auto-generated fallback values.
+        :param client: FastAPI test client
+        :param session: the user's session
+        :param mock_map_response: fixture mocking the data-api map response
+        :param farm_repository: farm repository fixture.
         """
         payload = {
             "map_id": 123456,
+            "name": "My Lovely Farm",
+            "description": "A farm I made up.",
         }
 
         result = client.post(self.url, json=payload)
@@ -117,12 +188,33 @@ class TestFarmRoutes:
         result_json = result.json()
         expected_farm = farm_repository.get_by_id(UUID(result_json["id"]))
 
-        assert expected_farm.map_name == 'custom-map-1'
-        assert expected_farm.map_id == 123456
-        assert expected_farm.name == 'custom-map-1 Farm'
-        assert expected_farm.difficulty == "MEDIUM"
-        assert expected_farm.farm_type == "base"
-        assert expected_farm.description == f"{unit_test_user.username}'s new farm on custom-map-1-1.0.0.0"
+        assert expected_farm.name == "My Lovely Farm"
+        assert expected_farm.description == "A farm I made up."
+
+    def test_create_precision_farming_farm_creates_precision_states(
+        self, client, session, mock_map_response, farm_repository, farmland_repository
+    ):
+        """
+        Test that creating a precision farming farm creates a precision_state subrow
+        (rather than a base_game_state one) for every imported farmland.
+        :param client: FastAPI test client
+        :param session: the user's session
+        :param mock_map_response: fixture mocking the data-api map response
+        :param farm_repository: farm repository fixture.
+        :param farmland_repository: farmland repository fixture.
+        """
+        payload = {"map_id": 123456, "farm_type": FarmTypes.PRECISION_FARMING}
+
+        result = client.post(self.url, json=payload)
+        assert result.status_code == status.HTTP_201_CREATED
+
+        expected_farm = farm_repository.get_by_id(UUID(result.json()["id"]))
+        farmlands = farmland_repository.get_all_for_farm(expected_farm.id)
+
+        assert len(farmlands) == 3
+        for farmland in farmlands:
+            assert farmland.precision_state is not None
+            assert farmland.base_game_state is None
 
     def test_create_farm_returns_404_if_no_map_is_found(self, client, session):
         """
@@ -142,7 +234,7 @@ class TestFarmRoutes:
 
     def test_create_farm_returns_validation_error(self, client, session):
         """
-        Testing creating a farm raises a 422 error if map_id or map_name is not provided.
+        Testing creating a farm raises a 422 error if map_id is not provided.
         :param client: FastAPI test client
         :param session: the user's session
         """
@@ -170,11 +262,7 @@ class TestFarmRoutes:
             owner_id=user_id,
         )
 
-        payload = {
-            "name": "New farm name",
-            "description": "new desc",
-            "difficulty": "HARD"
-        }
+        payload = {"name": "New farm name", "description": "new desc", "difficulty": "HARD"}
 
         result = client.patch(f"{self.url}/{expected_farm.id}", json=payload)
         assert result.status_code == status.HTTP_204_NO_CONTENT

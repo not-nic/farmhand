@@ -25,15 +25,6 @@ class FarmTypes(StrEnum):
     PRECISION_FARMING = "pf"
 
 
-class FieldTypes(StrEnum):
-    """
-    Types of fields that can be created in the DB.
-    """
-
-    PRECISION_FARMING_FIELD = "precision_field"
-    BASE_FIELD = "base_field"
-
-
 class FertilizerStates(Enum):
     """
     Fertiliser states for a base game field which map to percentage
@@ -63,12 +54,13 @@ class WeedStates(Enum):
 
 class SoilTypes(StrEnum):
     """
-    Types of Soil used in precision farming fields.
+    Types of soil found on a farmland, keyed the same way as the data-api's
+    `soil_types` distribution (e.g. a farmland's dominant soil type).
     """
 
-    SANDY_LOAM = "sandy loam"
-    LOAMY_SAND = "loamy sand"
-    SILTY_CLAY = "silty clay"
+    SANDY_LOAM = "sandy_loam"
+    LOAMY_SAND = "loamy_sand"
+    SILTY_CLAY = "silty_clay"
     LOAM = "loam"
 
 

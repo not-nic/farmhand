@@ -9,7 +9,7 @@ from src.api.constants import Difficulty, FarmTypes
 from src.api.core.db.models._model_base import SqlAlchemyBase
 
 if TYPE_CHECKING:
-    from src.api.core.db.models import Field, Task, User
+    from src.api.core.db.models import Farmland, Task, User
 
 
 class Farm(SqlAlchemyBase):
@@ -18,13 +18,18 @@ class Farm(SqlAlchemyBase):
 
     Attributes:
         id: the UUID of the Farm.
-        name: the user generated name of the farm.
+        name: the user-supplied name of the farm.
         description: the long description of the farm
         map_name: the name of the map they are playing on.
+        map_id: the id of the map they are playing on (if scraped).
+        map_category: the category of the map, e.g. 'European Maps'.
+        map_width: the width of the map in metres.
+        map_height: the height of the map in metres.
+        map_overview_uri: the s3:// uri of the map's overview image.
+        map_icon_uri: the s3:// uri of the map's icon image.
         created_at: timestamp the farm was created.
         owner_id: the user who owns the farm.
-        map_id: the id of the map they are playing on (if scraped).
-        farm_type: type of farm which defines which fields can be created (Base Game vs Precision Farming).
+        farm_type: type of farm which defines which farmlands can be created (Base Game vs Precision Farming).
 
     Required fields when creating a new farm: name, map_name or map_id and owner_id.
     """
@@ -39,6 +44,12 @@ class Farm(SqlAlchemyBase):
     owner_id: Mapped[UUID] = mapped_column(UUID, ForeignKey("users.id"), nullable=False)
     map_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
+    map_category: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    map_width: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    map_height: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    map_overview_uri: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    map_icon_uri: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
     farm_type: Mapped[FarmTypes] = mapped_column(
         Enum(FarmTypes, native_enum=False), nullable=False, default=FarmTypes.BASE
     )
@@ -49,8 +60,8 @@ class Farm(SqlAlchemyBase):
 
     user: Mapped[User] = relationship("User", back_populates="farms")
 
-    fields: Mapped[list[Field]] = relationship(
-        "Field", back_populates="farm", cascade="all, delete-orphan"
+    farmlands: Mapped[list[Farmland]] = relationship(
+        "Farmland", back_populates="farm", cascade="all, delete-orphan"
     )
 
     tasks: Mapped[list[Task]] = relationship(

@@ -13,14 +13,14 @@ from starlette.requests import Request
 
 from src.api.core.db import get_db
 from src.api.core.db.models import Task
+from src.api.core.db.models.farmlands import Farmland
 from src.api.core.db.models.farms import Farm
-from src.api.core.db.models.fields import Field
 from src.api.core.db.models.users import User
 from src.api.core.logger import logger
 from src.api.core.repositories import UserRepository
 from src.api.core.security import Security
 from src.api.services.farm_service import FarmService
-from src.api.services.field_service import FieldService
+from src.api.services.farmland_service import FarmlandService
 from src.api.services.tasks_service import TaskService
 from src.config import settings
 
@@ -57,6 +57,7 @@ async def get_current_user(request: Request, db: SessionDep) -> User:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
 
     return user
+
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
@@ -111,26 +112,26 @@ def get_farm(id: UUID, db: SessionDep, current_user: CurrentUser) -> Farm:
 CurrentFarm = Annotated[Farm, Depends(get_farm)]
 
 
-def get_field(
+def get_farmland(
     db: SessionDep,
     current_farm: CurrentFarm,
-    field_number: Annotated[int, Path(title="The number of the field to get")],
-) -> Field | None:
+    number: Annotated[int, Path(title="The number of the farmland to get")],
+) -> Farmland | None:
     """
-    dependency to get the current field by its ID or return
+    dependency to get the current farmland by its number or return
     a 404 if it doesn't exist.
     :param: db: database dependency.
-    :param current_farm: the farm requested with the field.
-    :param field_number: the id of the field to get
+    :param current_farm: the farm requested with the farmland.
+    :param number: the number of the farmland to get
     """
     try:
-        field_service = FieldService(db)
-        return field_service.get_field_by_number(field_number=field_number, farm_id=current_farm.id)
+        farmland_service = FarmlandService(db)
+        return farmland_service.get_farmland_by_number(number=number, farm_id=current_farm.id)
     except ValueError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Field not found.")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Farmland not found.")
 
 
-CurrentField = Annotated[Field, Depends(get_field)]
+CurrentFarmland = Annotated[Farmland, Depends(get_farmland)]
 
 
 def get_task(

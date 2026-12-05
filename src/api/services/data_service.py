@@ -3,9 +3,9 @@ Python module containing the 'DataApiService' for communicating
 with the farmhand data API.
 """
 
-import httpx
+import httpx2
 from fastapi import status
-from httpx import ConnectError, RequestError, Response
+from httpx2 import ConnectError, RequestError, Response
 
 from src.api.core.logger import logger
 from src.api.core.schema.maps.maps import MapModel
@@ -20,7 +20,7 @@ class DataApiService:
     """
 
     def __init__(self, url: str | None = None):
-        self.data_api_url = settings.DATA_API_URL or url
+        self.data_api_url = url or settings.DATA_API_URL
 
     async def get_map_by_id(self, map_id: int) -> MapModel | None:
         """
@@ -38,14 +38,14 @@ class DataApiService:
         self, method: str, endpoint: str, params: dict | None = None
     ) -> Response:
         """
-        Reusable HTTP request method using httpx.
+        Reusable HTTP request method using httpx2.
         :param method: HTTP method as a string (e.g. "GET").
         :param endpoint: Endpoint to hit (e.g. "/maps/1").
         :param params: Optional query parameters.
         :return: JSON response as dict.
         """
         url = f"{self.data_api_url}{endpoint}"
-        async with httpx.AsyncClient() as client:
+        async with httpx2.AsyncClient() as client:
             try:
                 return await client.request(method, url, params=params)
             except ConnectError as exc:

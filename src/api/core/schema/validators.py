@@ -2,8 +2,6 @@
 Module for Farmhand Data validators to be used alongside the pydantic models.
 """
 
-from src.api.constants import FieldTypes
-
 
 class Validators:
     """
@@ -34,41 +32,3 @@ class Validators:
         if isinstance(value, list):
             return ", ".join(value)
         return value
-
-    @staticmethod
-    def validate_field_request_model(values):
-        """
-        Validator to ensure that a Base game field request doesn't contain precision farming field values
-        and vice versa.
-        :param values: the request object to check values for.
-        :return: the field_request model of a raise a Value Error.
-        """
-        field_type = values.get("field_type")
-        nitrogen_level = values.get("nitrogen_level")
-        ph_level = values.get("ph_level")
-        soil_type = values.get("soil_type")
-        fertilized = values.get("fertilized")
-        limed = values.get("limed")
-
-        precision_farming_fields = [nitrogen_level, ph_level, soil_type]
-        base_field_fields = [fertilized, limed]
-
-        if field_type == FieldTypes.PRECISION_FARMING_FIELD and any(base_field_fields):
-            raise ValueError(
-                "Unable to use Base Game Field values (fertilized, limed) on a Precision "
-                "Farming field."
-            )
-
-        if field_type == FieldTypes.BASE_FIELD and any(precision_farming_fields):
-            raise ValueError(
-                "Unable to use Precision Farming field values (nitrogen_level, ph_level, soil_type) "
-                "on a Base Game Field."
-            )
-
-        if any(precision_farming_fields) and any(base_field_fields):
-            raise ValueError(
-                "Precision Farming field values (nitrogen_level, ph_level, soil_type) "
-                "cannot be used with Base Game Field specific fields (fertilized, limed)."
-            )
-
-        return values
