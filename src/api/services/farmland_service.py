@@ -6,10 +6,9 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from src.api.constants import SeasonFarmlandStage
 from src.api.core.db.models.farmlands import Farmland
 from src.api.core.db.models.farms import Farm
-from src.api.core.db.models.seasons import Season
+from src.api.core.db.models.seasons import Season, SeasonFarmland
 from src.api.core.logger import logger
 from src.api.core.repositories import (
     FarmlandRepository,
@@ -151,7 +150,6 @@ class FarmlandService:
                 season_status=card.season.status,
                 crop=card.crop.type if card.crop else None,
                 cover_crop=card.cover_crop,
-                stage=card.stage,
                 harvested_at=card.harvested_at,
             )
             for card in cards
@@ -173,15 +171,35 @@ class FarmlandService:
     def _delete_unstarted_cards(self, farmland: Farmland) -> None:
         """
         Delete a farmland's cards in its active and planned seasons, but only
-        the ones that are still 'not_started'.
+        the ones that are still untouched (no recorded progress).
         :param farmland: the (now unowned) farmland.
         """
         for season in self._active_and_planned_seasons(farmland.farm_id):
             card = self.season_farmland_repository.get_by_season_and_farmland(
                 season.id, farmland.id
             )
-            if card is not None and card.stage == SeasonFarmlandStage.NOT_STARTED:
+            if card is not None and self._card_is_untouched(card):
                 self.season_farmland_repository.delete(card)
+
+    @staticmethod
+    def _card_is_untouched(card: SeasonFarmland) -> bool:
+        """
+        Whether a season farmland card has no recorded progress, i.e. it's
+        safe to delete rather than keep as history.
+        :param card: the card to check.
+        :return: (bool) whether the card is untouched.
+        """
+        return (
+            card.crop_id is None
+            and card.cover_crop is None
+            and not card.limed
+            and not card.slurry
+            and not card.manure
+            and not card.plowed
+            and not card.needs_plowing
+            and not card.notes
+            and card.harvested_at is None
+        )
 
     def _active_and_planned_seasons(self, farm_id: UUID) -> list[Season]:
         """

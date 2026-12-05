@@ -8,7 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-from src.api.constants import SeasonFarmlandStage, SeasonStatus
+from src.api.constants import SeasonStatus
 
 
 class SeasonResponse(BaseModel):
@@ -49,7 +49,6 @@ class SeasonFarmlandCardResponse(BaseModel):
     is_farmable: bool
     crop: str | None = None
     cover_crop: str | None = None
-    stage: SeasonFarmlandStage
     limed: bool
     slurry: bool
     manure: bool
@@ -75,13 +74,13 @@ class SeasonFarmlandUpdate(BaseModel):
 
     crop: str | None = None
     cover_crop: str | None = None
-    stage: SeasonFarmlandStage | None = None
     limed: bool | None = None
     slurry: bool | None = None
     manure: bool | None = None
     plowed: bool | None = None
     needs_plowing: bool | None = None
     notes: str | None = None
+    harvested_at: datetime | None = None
 
 
 class FarmlandHistoryEntry(BaseModel):
@@ -93,7 +92,6 @@ class FarmlandHistoryEntry(BaseModel):
     season_status: SeasonStatus
     crop: str | None = None
     cover_crop: str | None = None
-    stage: SeasonFarmlandStage
     harvested_at: datetime | None = None
 
 
@@ -115,21 +113,21 @@ class SeasonEstimatesTotals(BaseModel):
     """
 
     potential_yield: float
-    potential_profit: float
+    harvest_value: float
     seed_usage: float
     seed_costs: float
     fertilizer_usage: float
     fertilizer_costs: float
+    harvest_income: float
 
 
 class SeasonMetricsResponse(BaseModel):
     """
-    Response model for a season's metrics: total/farmed area, crop split,
-    stage progress (every stage, including zero counts) and estimate totals.
+    Response model for a season's metrics: total/farmed area, crop split
+    and estimate totals.
     """
 
     total_area_ha: float
     farmed_area_ha: float
     crop_split: list[CropSplitEntry]
-    stage_progress: dict[SeasonFarmlandStage, int]
     estimates: SeasonEstimatesTotals

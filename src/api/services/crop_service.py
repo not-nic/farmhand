@@ -30,15 +30,15 @@ class CropService:
         crop_data = crop_data or self._load_crop_data_from_fixture()
 
         for crop in crop_data:
-            crop_data = CropModel(**crop)
-            crop_dict = crop_data.model_dump()
+            crop_model = CropModel(**crop)
+            crop_dict = crop_model.model_dump()
 
-            existing_crop = self.crop_repository.get_by_type(type=crop_data.type)
+            existing_crop = self.crop_repository.get_by_type(type=crop_model.type)
 
             if existing_crop:
                 self.crop_repository.update(existing_crop, **crop_dict)
             else:
-                logger.info(f"[Crop Service]: Creating new crop '{crop_data.type}'")
+                logger.info(f"[Crop Service]: Creating new crop '{crop_model.type}'")
                 self.crop_repository.create(**crop_dict)
 
         logger.info(

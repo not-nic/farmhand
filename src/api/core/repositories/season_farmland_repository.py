@@ -8,7 +8,6 @@ from uuid import UUID
 from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
-from src.api.constants import SeasonFarmlandStage
 from src.api.core.db.models.seasons import SeasonFarmland
 from src.api.core.repositories import Repository
 
@@ -38,20 +37,13 @@ class SeasonFarmlandRepository(Repository[SeasonFarmland]):
         )
         return self.db.execute(stmt).scalars().first()
 
-    def get_all_for_season(
-        self, season_id: UUID, stage: SeasonFarmlandStage | None = None
-    ) -> list[SeasonFarmland]:
+    def get_all_for_season(self, season_id: UUID) -> list[SeasonFarmland]:
         """
-        Get all season farmland cards for a season, optionally filtered by stage.
+        Get all season farmland cards for a season.
         :param season_id: the id of the season.
-        :param stage: filter to only cards at a given stage.
         :return: a list of cards.
         """
         stmt = select(SeasonFarmland).where(SeasonFarmland.season_id == season_id)
-
-        if stage is not None:
-            stmt = stmt.where(SeasonFarmland.stage == stage)
-
         return list(self.db.execute(stmt).scalars().all())
 
     def get_all_for_farmland(self, farmland_id: UUID) -> list[SeasonFarmland]:

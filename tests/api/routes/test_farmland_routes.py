@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import status
 
-from src.api.constants import SeasonFarmlandStage, SeasonStatus
+from src.api.constants import SeasonStatus
 from src.api.core.repositories import FarmRepository, SeasonFarmlandRepository, SeasonRepository
 from src.api.services.farmland_service import FarmlandService
 from src.config import settings
@@ -373,7 +373,7 @@ class TestFarmlandRoutes:
         active_card = season_farmland_repository.get_by_season_and_farmland(
             active_season.id, base_game_farmland.id
         )
-        season_farmland_repository.update(active_card, stage=SeasonFarmlandStage.SOWN)
+        season_farmland_repository.update(active_card, notes="Sown already.")
         active_card_id = active_card.id
 
         result = client.post(
@@ -404,7 +404,7 @@ class TestFarmlandRoutes:
             f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons/{active_season.number}"
             f"/farmlands/{base_game_farmland.number}"
         )
-        client.put(season_update_url, json={"crop": "Wheat", "stage": "sown"})
+        client.put(season_update_url, json={"crop": "Wheat"})
 
         result = client.get(
             f"{self.farmland_url(farm_id=farms[0].id, number=base_game_farmland.number)}/history"
@@ -414,7 +414,6 @@ class TestFarmlandRoutes:
         assert len(result.json()) == 1
         assert result.json()[0]["season_number"] == active_season.number
         assert result.json()[0]["crop"] == "Wheat"
-        assert result.json()[0]["stage"] == "sown"
 
     def test_get_farmland_history_for_a_farmland_with_no_cards_returns_empty_list(
         self, client, session, farms, base_game_farmlands

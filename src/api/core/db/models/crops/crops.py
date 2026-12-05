@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Double, Integer, String
+from sqlalchemy import JSON, Boolean, Double, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.api.core.db.models._model_base import SqlAlchemyBase
@@ -20,6 +20,8 @@ class Crop(SqlAlchemyBase):
         root_crop: boolean if this is a root crop.
         planted_in: the months it can be planted in.
         harvested_in: the months it can be harvested in.
+        nitrogen_targets: Precision Farming target nitrogen (kg/ha) per soil type.
+        yield_potential: Precision Farming yield potential multiplier per soil type.
 
     Required fields when creating a new crop: All values.
     """
@@ -37,6 +39,8 @@ class Crop(SqlAlchemyBase):
     root_crop: Mapped[bool] = mapped_column(Boolean, nullable=False)
     planted_in: Mapped[str] = mapped_column(String(255), nullable=False)
     harvested_in: Mapped[str] = mapped_column(String(255), nullable=False)
+    nitrogen_targets: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    yield_potential: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
     def __repr__(self):
         return f"<Crop: {self.type}>"

@@ -64,7 +64,7 @@ async def get_crop_estimates(
     current_user: CurrentUser, db: SessionDep, type: str, farmland_id: UUID
 ) -> MetricsResponseModel:
     """
-    Get yield, profit, seed and fertilizer estimates for a crop on a farmland.
+    Get yield, harvest value, seed, fertilizer and income estimates for a crop on a farmland.
     :param current_user: the current authenticated user.
     :param db: database session dependency
     :param type: the crop type to estimate, e.g. 'Wheat'.

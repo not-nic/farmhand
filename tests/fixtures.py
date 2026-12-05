@@ -8,10 +8,11 @@ from decimal import Decimal
 
 import pytest
 
-from src.api.constants import FarmTypes, FertilizerStates, SeasonStatus, WeedStates
+from src.api.constants import FarmTypes, FertilizerStates, SeasonStatus, TaskBoardKind, WeedStates
 from src.api.core.db.models.farmlands import BaseGameFarmlandState, Farmland, PrecisionFarmlandState
 from src.api.core.db.models.farms import Farm
 from src.api.core.db.models.seasons import Season, SeasonFarmland
+from src.api.core.db.models.tasks import TaskBoard
 from src.api.core.repositories import (
     FarmlandRepository,
     FarmRepository,
@@ -19,7 +20,9 @@ from src.api.core.repositories import (
     SeasonFarmlandRepository,
     SeasonRepository,
 )
+from src.api.services.task_board_service import TaskBoardService
 from src.api.services.tasks_service import TaskService
+from tests.utils import seed_default_boards
 
 
 @pytest.fixture
@@ -43,6 +46,9 @@ def farms(user_id, db) -> Generator[list[Farm]]:
             owner_id=user_id,
         ),
     ]
+
+    for created_farm in farms:
+        seed_default_boards(db, created_farm.id)
 
     yield farms
 
@@ -327,12 +333,46 @@ def season_cards(active_season, db) -> list[SeasonFarmland]:
 
 
 @pytest.fixture
-def tasks(farm, db):
+def general_board(farm, db) -> TaskBoard:
     """
-    Pytest tasks fixture
+    Fixture for a farm's (already-seeded) 'General' board.
+    :param farm: farm fixture.
+    :param db: database session fixture.
+    :return: (TaskBoard) the general board.
     """
+    boards = TaskBoardService(db).get_boards(farm.id)
+    return next(board for board in boards if board.kind == TaskBoardKind.GENERAL)
+
+
+@pytest.fixture
+def fieldwork_board(farm, db) -> TaskBoard:
+    """
+    Fixture for a farm's (already-seeded) 'Fieldwork' board.
+    :param farm: farm fixture.
+    :param db: database session fixture.
+    :return: (TaskBoard) the fieldwork board.
+    """
+    boards = TaskBoardService(db).get_boards(farm.id)
+    return next(board for board in boards if board.kind == TaskBoardKind.FIELDWORK)
+
+
+@pytest.fixture
+def tasks(farm, general_board, db):
+    """
+    Pytest tasks fixture: 2 tasks in 'To do' and 1 in 'Done' on the farm's
+    'General' board.
+    """
+    todo_column = next(column for column in general_board.columns if not column.is_done)
+    done_column = next(column for column in general_board.columns if column.is_done)
+
     task_service = TaskService(db)
-    task_service.create_task("new task data 1", completed=False, farm_id=farm.id)
-    task_service.create_task("new task data 2", completed=True, farm_id=farm.id)
-    task_service.create_task("new task data 3", completed=False, farm_id=farm.id)
+    task_service.create_task(
+        "new task data 1", farm_id=farm.id, board_id=general_board.id, column_id=todo_column.id
+    )
+    task_service.create_task(
+        "new task data 2", farm_id=farm.id, board_id=general_board.id, column_id=done_column.id
+    )
+    task_service.create_task(
+        "new task data 3", farm_id=farm.id, board_id=general_board.id, column_id=todo_column.id
+    )
     return farm.tasks

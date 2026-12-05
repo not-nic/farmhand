@@ -2,11 +2,10 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from sqlalchemy import UUID, Boolean, DateTime, Enum, ForeignKey, Integer, String, Text
-from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
+from sqlalchemy import UUID, Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.schema import UniqueConstraint
 
-from src.api.constants import SeasonFarmlandStage
 from src.api.core.db.models._model_base import SqlAlchemyBase
 
 if TYPE_CHECKING:
@@ -41,12 +40,6 @@ class SeasonFarmland(SqlAlchemyBase):
 
     cover_crop: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
-    stage: Mapped[SeasonFarmlandStage] = mapped_column(
-        Enum(SeasonFarmlandStage, native_enum=False),
-        nullable=False,
-        default=SeasonFarmlandStage.NOT_STARTED,
-    )
-
     limed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     slurry: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     manure: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -58,23 +51,5 @@ class SeasonFarmland(SqlAlchemyBase):
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, nullable=False)
 
-    @validates("stage")
-    def _validate_stage(self, key, value: SeasonFarmlandStage) -> SeasonFarmlandStage:
-        """
-        Keep 'harvested_at' in sync with 'stage'.
-        :param key: the attribute name being set.
-        :param value: the new stage value.
-        :return: the (unchanged) stage value.
-        """
-        if value == SeasonFarmlandStage.HARVESTED:
-            if self.harvested_at is None:
-                self.harvested_at = datetime.now()
-        else:
-            self.harvested_at = None
-        return value
-
     def __repr__(self):
-        return (
-            f"<SeasonFarmland Season: {self.season_id}, Farmland: {self.farmland_id}, "
-            f"Stage: {self.stage}>"
-        )
+        return f"<SeasonFarmland Season: {self.season_id}, Farmland: {self.farmland_id}>"

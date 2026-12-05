@@ -21,6 +21,9 @@ class CropModel(BaseModel):
     planted_in: str
     harvested_in: str
 
+    nitrogen_targets: dict[str, float] | None = None
+    yield_potential: dict[str, float] | None = None
+
     @field_validator("planted_in", "harvested_in", mode="before")
     def validate_months(cls, value):
         return Validators.validate_months(value)

@@ -7,12 +7,11 @@ from pydantic import BaseModel
 
 class PotentialYieldModel(BaseModel):
     """
-    Pydantic model for the potential yield and profit for
-    the crop growing on the farmland.
+    Pydantic model for the potential yield and harvest value of a crop on a farmland.
     """
 
     potential_yield: float
-    potential_profit: float
+    harvest_value: float
 
 
 class SeedUsageModel(BaseModel):
@@ -43,3 +42,6 @@ class MetricsResponseModel(BaseModel):
     estimated_yield: PotentialYieldModel
     estimated_seed_usage: SeedUsageModel
     estimated_fertilizer_usage: FertilizerUsageModel
+    estimated_harvest_income: float
+    target_nitrogen_kg_ha: float | None = None
+    target_ph: float | None = None

@@ -4,8 +4,7 @@ API Routes for a farm's seasons and their cards.
 Routes:
 - GET /farms/{id}/seasons: Get all seasons for a farm, ordered by number.
 - POST /farms/{id}/seasons: Create the planned 'next year' season.
-- GET /farms/{id}/seasons/{number}: Get a season and its board, with an optional
-      'stage' filter.
+- GET /farms/{id}/seasons/{number}: Get a season and its board.
 - POST /farms/{id}/seasons/{number}/start: Start a planned season.
 - GET /farms/{id}/seasons/{number}/farmlands/{farmland_number}: Get a single card.
 - PUT /farms/{id}/seasons/{number}/farmlands/{farmland_number}: Update (or create) a card.
@@ -16,11 +15,11 @@ Dependencies:
 - CurrentSeason: Fetches the Season for the given number.
 - SessionDep: Database session object
 """
+
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, status
 
-from src.api.constants import SeasonFarmlandStage
 from src.api.core.dependencies import CurrentFarm, CurrentSeason, SessionDep
 from src.api.core.schema.seasons import (
     SeasonBoardResponse,
@@ -77,18 +76,16 @@ async def get_season_board(
     number: Annotated[int, Path(title="The number of the season to get")],
     db: SessionDep,
     season: CurrentSeason,
-    stage: SeasonFarmlandStage | None = None,
 ) -> SeasonBoardResponse:
     """
-    Get a season and its board, i.e. every card, optionally filtered by stage.
+    Get a season and its board, i.e. every card.
     :param number: the number of the season to get
     :param db: database session dependency
     :param season: the season to get the board for
-    :param stage: optional stage filter.
     :return: (SeasonBoardResponse) the season and its cards.
     """
     season_service = SeasonService(db)
-    cards = season_service.get_board(season, stage=stage)
+    cards = season_service.get_board(season)
     return SeasonBoardResponse(**SeasonResponse.model_validate(season).model_dump(), cards=cards)
 
 
@@ -186,8 +183,7 @@ async def get_season_metrics(
     season: CurrentSeason,
 ) -> SeasonMetricsResponse:
     """
-    Get a season's metrics: total/farmed area, crop split, stage progress and
-    estimate totals.
+    Get a season's metrics: total/farmed area, crop split and estimate totals.
     :param number: the number of the season to get metrics for
     :param db: database session dependency
     :param season: the season to get metrics for

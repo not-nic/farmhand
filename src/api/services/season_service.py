@@ -8,7 +8,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from src.api.constants import SeasonFarmlandStage, SeasonStatus
+from src.api.constants import SeasonStatus
 from src.api.core.db.models.farmlands import Farmland
 from src.api.core.db.models.farms import Farm
 from src.api.core.db.models.seasons import Season, SeasonFarmland
@@ -109,16 +109,13 @@ class SeasonService:
         owned_farmlands = self.farmland_repository.get_all_for_farm(farm.id, owned=True)
         self._create_missing_cards(season, owned_farmlands)
 
-    def get_board(
-        self, season: Season, stage: SeasonFarmlandStage | None = None
-    ) -> list[SeasonFarmlandCardResponse]:
+    def get_board(self, season: Season) -> list[SeasonFarmlandCardResponse]:
         """
-        Get every card on a season's board, optionally filtered by stage.
+        Get every card on a season's board.
         :param season: the season to get the board for.
-        :param stage: optional stage filter.
         :return: a list of card response models.
         """
-        cards = self.season_farmland_repository.get_all_for_season(season.id, stage=stage)
+        cards = self.season_farmland_repository.get_all_for_season(season.id)
         return [self._card_to_response(card) for card in cards]
 
     def get_card(self, season: Season, farmland_number: int) -> SeasonFarmlandCardResponse:
@@ -184,14 +181,12 @@ class SeasonService:
         farmed_area_ha = sum(float(card.farmland.size_ha or 0) for card in cards if card.crop)
 
         crop_split = self._build_crop_split(cropped_cards, farmed_area_ha)
-        stage_progress = self._build_stage_progress(cards)
         estimates = await self._build_estimate_totals(cropped_cards)
 
         return SeasonMetricsResponse(
             total_area_ha=total_area_ha,
             farmed_area_ha=farmed_area_ha,
             crop_split=crop_split,
-            stage_progress=stage_progress,
             estimates=estimates,
         )
 
@@ -261,7 +256,6 @@ class SeasonService:
             is_farmable=card.farmland.is_farmable,
             crop=card.crop.type if card.crop else None,
             cover_crop=card.cover_crop,
-            stage=card.stage,
             limed=card.limed,
             slurry=card.slurry,
             manure=card.manure,
@@ -299,19 +293,6 @@ class SeasonService:
 
         return sorted(entries, key=lambda entry: entry.area_ha, reverse=True)
 
-    @staticmethod
-    def _build_stage_progress(cards: list[SeasonFarmland]) -> dict[SeasonFarmlandStage, int]:
-        """
-        Build the stage progress: a count of cards for every stage, including
-        stages with zero cards.
-        :param cards: every card on the season's board.
-        :return: a dict keyed by stage, with every stage present.
-        """
-        progress = dict.fromkeys(SeasonFarmlandStage, 0)
-        for card in cards:
-            progress[card.stage] += 1
-        return progress
-
     async def _build_estimate_totals(
         self, cropped_cards: list[SeasonFarmland]
     ) -> SeasonEstimatesTotals:
@@ -323,20 +304,22 @@ class SeasonService:
         """
         totals = SeasonEstimatesTotals(
             potential_yield=0,
-            potential_profit=0,
+            harvest_value=0,
             seed_usage=0,
             seed_costs=0,
             fertilizer_usage=0,
             fertilizer_costs=0,
+            harvest_income=0,
         )
 
         for card in cropped_cards:
             estimates = await self.metric_service.build_estimates(card.farmland, card.crop)
             totals.potential_yield += estimates.estimated_yield.potential_yield
-            totals.potential_profit += estimates.estimated_yield.potential_profit
+            totals.harvest_value += estimates.estimated_yield.harvest_value
             totals.seed_usage += estimates.estimated_seed_usage.seed_usage
             totals.seed_costs += estimates.estimated_seed_usage.seed_costs
             totals.fertilizer_usage += estimates.estimated_fertilizer_usage.fertilizer_usage
             totals.fertilizer_costs += estimates.estimated_fertilizer_usage.fertilizer_costs
+            totals.harvest_income += estimates.estimated_harvest_income
 
         return totals

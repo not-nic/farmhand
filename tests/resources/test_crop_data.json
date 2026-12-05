@@ -9,7 +9,9 @@
     "growth_duration": 10,
     "root_crop": true,
     "planted_in": "September, October",
-    "harvested_in": "July, August, September"
+    "harvested_in": "July, August, September",
+    "nitrogen_targets": {"loamy_sand": 140, "sandy_loam": 180, "loam": 200, "silty_clay": 160},
+    "yield_potential": {"loamy_sand": 0.8, "sandy_loam": 1.0, "loam": 1.25, "silty_clay": 0.9}
   },
   {
     "type": "Barley",

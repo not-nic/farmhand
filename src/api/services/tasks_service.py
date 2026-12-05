@@ -9,7 +9,13 @@ from sqlalchemy.orm import Session
 
 from src.api.core.db.models import Farm, Task
 from src.api.core.logger import logger
-from src.api.core.repositories import FarmlandRepository, SeasonRepository, TaskRepository
+from src.api.core.repositories import (
+    FarmlandRepository,
+    SeasonRepository,
+    TaskBoardRepository,
+    TaskColumnRepository,
+    TaskRepository,
+)
 from src.api.exceptions.task_exceptions import (
     TaskReferenceMismatchError,
     TaskReferenceNotFoundError,
@@ -27,6 +33,8 @@ class TaskService:
         self.task_repository = TaskRepository(db)
         self.farmland_repository = FarmlandRepository(db)
         self.season_repository = SeasonRepository(db)
+        self.task_board_repository = TaskBoardRepository(db)
+        self.task_column_repository = TaskColumnRepository(db)
 
     def get_tasks(
         self,
@@ -34,58 +42,81 @@ class TaskService:
         filter_by: str | None = "",
         farmland_id: UUID | None = None,
         season_id: UUID | None = None,
-    ) -> list[type[Task]] | list[Task]:
+        board_id: UUID | None = None,
+    ) -> list[Task]:
         """
-        Get all task associated to a farm, filtered by either complete or not, and
-        optionally by farmland_id and/or season_id.
+        Get all tasks associated to a farm, filtered by either complete or not, and
+        optionally by farmland_id, season_id and/or board_id.
         :param farm: (Farm) the farm to get tasks from.
         :param filter_by: (str) filter by complete or incomplete tasks.
         :param farmland_id: only tasks linked to this farmland.
         :param season_id: only tasks linked to this season.
+        :param board_id: only tasks linked to this board.
         :return: List of Tasks.
         """
         logger.info(
             f"[Task Service]: Retrieving tasks for farm: '{farm.id}' - filtered by: {filter_by}"
         )
 
+        tasks = list(farm.tasks)
+
         if filter_by.lower() == "complete":
-            tasks = self.task_repository.get_completed_tasks(farm_id=farm.id)
+            tasks = [task for task in tasks if task.completed]
         elif filter_by.lower() == "incomplete":
-            tasks = self.task_repository.get_incompleted_tasks(farm_id=farm.id)
-        else:
-            tasks = farm.tasks
+            tasks = [task for task in tasks if not task.completed]
 
         return self.task_repository.filter_tasks(
-            tasks, farmland_id=farmland_id, season_id=season_id
+            tasks, farmland_id=farmland_id, season_id=season_id, board_id=board_id
         )
 
     def create_task(
         self,
         content: str,
-        completed: bool,
         farm_id: UUID,
+        board_id: UUID,
+        column_id: UUID | None = None,
         farmland_id: UUID | None = None,
         season_id: UUID | None = None,
     ) -> Task:
         """
-        Create a new task tied to a farm, and optionally to one of its farmlands
-        and/or seasons.
+        Create a new task on a board, in a given column (or the board's first
+        column if not given), and optionally linked to a farmland and/or season.
         :param content: (str) the content of the task.
-        :param completed: (bool) if the task is completed.
-        :param farm_id: (UUID) the ID of the farm of the farm that the note belong too.
+        :param farm_id: (UUID) the ID of the farm that the task belongs too.
+        :param board_id: (UUID) the board the task belongs to.
+        :param column_id: an optional column to place the task in, defaults to
+        the board's first column.
         :param farmland_id: an optional farmland to link the task to.
         :param season_id: an optional season to link the task to.
         :return: (Task) Task database object.
+        :raises: TaskReferenceNotFoundError / TaskReferenceMismatchError if any
+        reference doesn't exist or belongs to a different farm/board.
         """
         logger.info(f"[Task Service]: Creating new task for farm: '{farm_id}'...")
 
         self._check_task_length(content)
-        self._validate_references(farm_id, farmland_id=farmland_id, season_id=season_id)
+        self._validate_references(
+            farm_id,
+            farmland_id=farmland_id,
+            season_id=season_id,
+            board_id=board_id,
+            column_id=column_id,
+        )
+
+        if column_id is None:
+            columns = self.task_column_repository.get_all_for_board(board_id)
+            if not columns:
+                raise ValueError(f"Board '{board_id}' has no columns.")
+            column_id = columns[0].id
+
+        position = self.task_repository.get_max_position(column_id) + 1
 
         return self.task_repository.create(
             content=content,
-            completed=completed,
             farm_id=farm_id,
+            board_id=board_id,
+            column_id=column_id,
+            position=position,
             farmland_id=farmland_id,
             season_id=season_id,
         )
@@ -111,26 +142,21 @@ class TaskService:
         self,
         task: Task,
         content: str | None = None,
-        completed: bool | None = None,
         farmland_id: UUID | None = None,
         season_id: UUID | None = None,
     ) -> None:
         """
-        Update a task by its content, completed status, farmland_id or season_id.
-        :param task: the ID of the task to update.
+        Update a task's content, farmland_id or season_id.
+        :param task: the task to update.
         :param content: the new content to update an existing task
-        :param completed: the new status of the task.
         :param farmland_id: an optional new farmland to link the task to.
         :param season_id: an optional new season to link the task to.
-        :return: (Task) the updated task.
         """
         update_fields = {}
 
         if content is not None:
             self._check_task_length(content)
             update_fields["content"] = content
-        if completed is not None:
-            update_fields["completed"] = completed
         if farmland_id is not None:
             self._validate_references(task.farm_id, farmland_id=farmland_id)
             update_fields["farmland_id"] = farmland_id
@@ -142,20 +168,62 @@ class TaskService:
             logger.info(f"[Task Service]: Updating Task: '{task.id}' with new content or status.")
             self.task_repository.update(obj=task, **update_fields)
 
+    def move_task(self, task: Task, column_id: UUID, position: int) -> None:
+        """
+        Move a task to a column and position, renumbering positions in both
+        the source and target columns.
+        :param task: the task to move.
+        :param column_id: the column to move the task to.
+        :param position: the position to insert the task at within the column.
+        :raises: TaskReferenceNotFoundError if the column doesn't exist.
+        :raises: TaskReferenceMismatchError if the column doesn't belong to the
+        task's board.
+        """
+        target_column = self.task_column_repository.get_by_id(column_id)
+        if not target_column:
+            raise TaskReferenceNotFoundError(f"Column '{column_id}' not found.")
+        if target_column.board_id != task.board_id:
+            raise TaskReferenceMismatchError(
+                f"Column '{column_id}' does not belong to this task's board."
+            )
+
+        if task.column_id != column_id:
+            source_tasks = [
+                other
+                for other in self.task_repository.get_all_for_column(task.column_id)
+                if other.id != task.id
+            ]
+            for new_position, other_task in enumerate(source_tasks):
+                self.task_repository.update(other_task, position=new_position)
+
+        target_tasks = [
+            other
+            for other in self.task_repository.get_all_for_column(column_id)
+            if other.id != task.id
+        ]
+        target_tasks.insert(max(0, min(position, len(target_tasks))), task)
+
+        for new_position, ordered_task in enumerate(target_tasks):
+            self.task_repository.update(ordered_task, column_id=column_id, position=new_position)
+
     def _validate_references(
         self,
         farm_id: UUID,
         farmland_id: UUID | None = None,
         season_id: UUID | None = None,
+        board_id: UUID | None = None,
+        column_id: UUID | None = None,
     ) -> None:
         """
-        Validate that an optional farmland_id and/or season_id exist and belong
-        to the given farm.
+        Validate that an optional farmland_id, season_id, board_id and/or
+        column_id exist and belong to the given farm (and board, for column_id).
         :param farm_id: the id of the farm the task belongs (or will belong) to.
         :param farmland_id: an optional farmland id to validate.
         :param season_id: an optional season id to validate.
-        :raises: TaskReferenceNotFoundError if the farmland/season doesn't exist.
-        :raises: TaskReferenceMismatchError if it exists but belongs to a different farm.
+        :param board_id: an optional board id to validate.
+        :param column_id: an optional column id to validate.
+        :raises: TaskReferenceNotFoundError if the reference doesn't exist.
+        :raises: TaskReferenceMismatchError if it exists but belongs elsewhere.
         """
         if farmland_id is not None:
             farmland = self.farmland_repository.get_by_id(farmland_id)
@@ -173,6 +241,24 @@ class TaskService:
             if season.farm_id != farm_id:
                 raise TaskReferenceMismatchError(
                     f"Season '{season_id}' does not belong to this farm."
+                )
+
+        if board_id is not None:
+            board = self.task_board_repository.get_by_id(board_id)
+            if not board:
+                raise TaskReferenceNotFoundError(f"Board '{board_id}' not found.")
+            if board.farm_id != farm_id:
+                raise TaskReferenceMismatchError(
+                    f"Board '{board_id}' does not belong to this farm."
+                )
+
+        if column_id is not None:
+            column = self.task_column_repository.get_by_id(column_id)
+            if not column:
+                raise TaskReferenceNotFoundError(f"Column '{column_id}' not found.")
+            if board_id is not None and column.board_id != board_id:
+                raise TaskReferenceMismatchError(
+                    f"Column '{column_id}' does not belong to board '{board_id}'."
                 )
 
     def _check_task_length(self, content: str) -> bool:
