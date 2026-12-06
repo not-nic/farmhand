@@ -58,8 +58,8 @@ class MetricService:
         target_nitrogen_kg_ha = None
         target_ph = None
         if farmland.farm.farm_type == FarmTypes.PRECISION_FARMING:
-            target_nitrogen_kg_ha = self.target_nitrogen(crop, farmland.soil_types)
-            target_ph = self.target_ph(farmland.soil_types)
+            target_nitrogen_kg_ha = self.target_nitrogen(crop, farmland.field_soil_types)
+            target_ph = self.target_ph(farmland.field_soil_types)
 
         return MetricsResponseModel(
             estimated_yield=PotentialYieldModel(
@@ -103,8 +103,8 @@ class MetricService:
                 limed=farmland.base_game_state.limed,
             )
         elif farm_type == FarmTypes.PRECISION_FARMING:
-            yield_potential = self.soil_yield_potential(crop, farmland.soil_types)
-            ph_bonus_percent = self._full_ph_bonus_percent(farmland.soil_types)
+            yield_potential = self.soil_yield_potential(crop, farmland.field_soil_types)
+            ph_bonus_percent = self._full_ph_bonus_percent(farmland.field_soil_types)
             expected_yield_per_ha = (expected_yield_per_ha * yield_potential) + (
                 base_yield * (ph_bonus_percent / 100)
             )
@@ -116,7 +116,7 @@ class MetricService:
 
         logger.info(f"Base Yield Per Ha: {base_yield} for Crop: {crop.type}")
         logger.info(f"Improved Yield Per Ha: {expected_yield_per_ha} for Crop: {crop.type}")
-        return float(farmland.size_ha) * expected_yield_per_ha
+        return farmland.field_size_ha * expected_yield_per_ha
 
     @staticmethod
     def estimate_harvest_income(
@@ -151,7 +151,7 @@ class MetricService:
         :param crop: the crop to estimate seed usage for.
         :return: float of the amount of seeds needed
         """
-        return float(farmland.size_ha) * crop.seeds_per_ha
+        return farmland.field_size_ha * crop.seeds_per_ha
 
     @staticmethod
     def estimate_seed_costs(seed_usage: float) -> float:
@@ -184,14 +184,14 @@ class MetricService:
 
         if farm_type == FarmTypes.BASE:
             return calculate_fertilizer_usage_by_time(
-                field_size=float(farmland.size_ha),
+                field_size=farmland.field_size_ha,
                 fertilizer_type=FertilizerTypes.SOLID,
             )
         elif farm_type == FarmTypes.PRECISION_FARMING:
-            target_nitrogen_kg_ha = MetricService.target_nitrogen(crop, farmland.soil_types)
+            target_nitrogen_kg_ha = MetricService.target_nitrogen(crop, farmland.field_soil_types)
             total_fertilizer_kg = calculate_fertilizer_kg(
                 rate=target_nitrogen_kg_ha,
-                field_size=float(farmland.size_ha),
+                field_size=farmland.field_size_ha,
             )
             return total_fertilizer_kg / FSData.SOLID_FERTILIZER_DENSITY.value
         else:

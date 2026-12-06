@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import status
 
+from src.api.core.repositories import FarmlandRepository
 from src.api.core.schema.tasks.tasks import TaskResponse, TasksResponse
 from src.api.services.task_board_service import TaskBoardService
 from src.api.services.tasks_service import TaskService
@@ -15,6 +16,15 @@ from src.config import settings
 
 @pytest.mark.usefixtures("client", "session")
 class TestTaskRoutes:
+    @pytest.fixture
+    def farmland_repository(self, db):
+        """
+        Farmland Repository Instance fixture.
+        :param db: database session fixture.
+        :return: farmland repository instance.
+        """
+        return FarmlandRepository(db)
+
     @staticmethod
     def task_url(
         farm_id: UUID,
@@ -362,4 +372,41 @@ class TestTaskRoutes:
             self.task_url(farm_id=farm.id, task_id=task_id, suffix="/move"),
             json={"column_id": str(fieldwork_board.columns[0].id), "position": 0},
         )
+        assert result.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+
+    def test_create_task_with_a_member_farmland_id_returns_422(
+        self, client, session, farm, general_board, base_game_farmlands, farmland_repository
+    ):
+        """
+        Test that creating a task with a farmland_id that's a member of a
+        combined field returns a 422.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+        farmland_repository.update(member, combined_into_id=main.id)
+
+        payload = {
+            "content": "Spray the member field",
+            "board_id": str(general_board.id),
+            "farmland_id": str(member.id),
+        }
+
+        result = client.post(self.task_url(farm_id=farm.id), json=payload)
+        assert result.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+
+    def test_update_task_with_a_member_farmland_id_returns_422(
+        self, client, session, farm, tasks, base_game_farmlands, farmland_repository
+    ):
+        """
+        Test that updating a task with a farmland_id that's a member of a
+        combined field returns a 422.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+        farmland_repository.update(member, combined_into_id=main.id)
+
+        task_id = tasks[0].id
+        payload = {"farmland_id": str(member.id)}
+
+        result = client.patch(self.task_url(farm_id=farm.id, task_id=task_id), json=payload)
         assert result.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT

@@ -8,6 +8,9 @@ Routes:
 - PATCH /farms/{id}/farmlands/{number}: Update a farmland's name and work state.
 - POST /farms/{id}/farmlands/{number}/purchase: Purchase an unowned farmland.
 - POST /farms/{id}/farmlands/{number}/sell: Sell an owned farmland.
+- GET /farms/{id}/farmlands/{number}/history: Get a farmland's crop history.
+- POST /farms/{id}/farmlands/{number}/combine: Combine farmlands into this (main) farmland.
+- POST /farms/{id}/farmlands/{number}/uncombine: Uncombine farmlands from this (main) farmland.
 
 Dependencies:
 - CurrentUser: Fetches the current authenticated user.
@@ -21,7 +24,11 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Path, status
 
 from src.api.core.dependencies import CurrentFarm, CurrentFarmland, SessionDep
-from src.api.core.schema.farmlands import FarmlandUpdate
+from src.api.core.schema.farmlands import (
+    FarmlandCombineRequest,
+    FarmlandUncombineRequest,
+    FarmlandUpdate,
+)
 from src.api.core.schema.seasons import FarmlandHistoryEntry
 from src.api.services.farmland_service import FarmlandService
 
@@ -137,3 +144,59 @@ async def get_farmland_history(
     """
     farmland_service = FarmlandService(db)
     return farmland_service.get_history(farmland)
+
+
+@router.post("/{number}/combine", status_code=status.HTTP_200_OK)
+async def combine_farmlands(
+    number: Annotated[int, Path(title="The number of the main farmland to combine into")],
+    db: SessionDep,
+    farmland: CurrentFarmland,
+    combine_request: FarmlandCombineRequest,
+) -> dict:
+    """
+    Combine farmlands into this (main) farmland.
+    :param number: The number of the main farmland to combine into
+    :param db: database session dependency
+    :param farmland: the main farmland the others are combined into
+    :param combine_request: the numbers of the farmlands to combine in
+    :return: (FarmlandResponse) the updated main farmland.
+    :raises: HTTPException 404 if a listed farmland number doesn't exist, 409
+        if the combination is invalid (unowned, already combined, etc).
+    """
+    try:
+        farmland_service = FarmlandService(db)
+        main_farmland = farmland_service.combine_farmlands(
+            farmland, combine_request.farmland_numbers
+        )
+        return FarmlandService.get_farmland_details(main_farmland).model_dump(exclude_none=True)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+
+
+@router.post("/{number}/uncombine", status_code=status.HTTP_200_OK)
+async def uncombine_farmlands(
+    number: Annotated[int, Path(title="The number of the main farmland to uncombine from")],
+    db: SessionDep,
+    farmland: CurrentFarmland,
+    uncombine_request: FarmlandUncombineRequest | None = None,
+) -> dict:
+    """
+    Uncombine farmlands from this (main) farmland. No body, or an empty list
+    of farmland numbers, splits the whole group.
+    :param number: The number of the main farmland to uncombine from
+    :param db: database session dependency
+    :param farmland: the main farmland to release members from
+    :param uncombine_request: the (optional) numbers of the members to release
+    :return: (FarmlandResponse) the updated main farmland.
+    :raises: HTTPException 409 if the farmland has no members, or a listed
+        number isn't a member of its group.
+    """
+    farmland_numbers = uncombine_request.farmland_numbers if uncombine_request else None
+    try:
+        farmland_service = FarmlandService(db)
+        main_farmland = farmland_service.uncombine_farmlands(farmland, farmland_numbers)
+        return FarmlandService.get_farmland_details(main_farmland).model_dump(exclude_none=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))

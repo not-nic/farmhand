@@ -59,6 +59,12 @@ class FarmlandResponse(BaseModel):
     mulched: bool
     weeds: WeedStates = Field(default=WeedStates.NO_WEEDS)
 
+    combined_into_number: int | None = None
+    member_numbers: list[int] = Field(default_factory=list)
+    field_size_ha: float = 0.0
+    field_soil_types: dict[str, float] | None = None
+    field_outline: list[list[list[float]]] | None = None
+
     _base_state: BaseGameFarmlandStateModel | None = PrivateAttr(default=None)
     _precision_state: PrecisionFarmlandStateModel | None = PrivateAttr(default=None)
 
@@ -144,3 +150,20 @@ class FarmlandUpdate(BaseModel):
     fertilized: FertilizerStates | None = None
     nitrogen_level: int | None = None
     ph_level: float | None = None
+
+
+class FarmlandCombineRequest(BaseModel):
+    """
+    Request model for combining farmlands into a main farmland.
+    """
+
+    farmland_numbers: list[int] = Field(min_length=1)
+
+
+class FarmlandUncombineRequest(BaseModel):
+    """
+    Request model for uncombining farmlands from a main farmland. An empty
+    or omitted list splits the whole group.
+    """
+
+    farmland_numbers: list[int] | None = None

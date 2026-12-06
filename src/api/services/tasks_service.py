@@ -233,6 +233,10 @@ class TaskService:
                 raise TaskReferenceMismatchError(
                     f"Farmland '{farmland_id}' does not belong to this farm."
                 )
+            if farmland.combined_into_id is not None:
+                raise TaskReferenceMismatchError(
+                    f"Farmland '{farmland_id}' is part of a combined field."
+                )
 
         if season_id is not None:
             season = self.season_repository.get_by_id(season_id)

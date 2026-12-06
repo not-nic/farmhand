@@ -86,7 +86,7 @@ class SeasonService:
             farm_id=farm.id, number=next_number, status=SeasonStatus.PLANNED
         )
 
-        owned_farmlands = self.farmland_repository.get_all_for_farm(farm.id, owned=True)
+        owned_farmlands = self._owned_non_member_farmlands(farm.id)
         self._create_missing_cards(season, owned_farmlands)
 
         return season
@@ -109,7 +109,7 @@ class SeasonService:
 
         self.season_repository.update(season, status=SeasonStatus.ACTIVE, started_at=datetime.now())
 
-        owned_farmlands = self.farmland_repository.get_all_for_farm(farm.id, owned=True)
+        owned_farmlands = self._owned_non_member_farmlands(farm.id)
         self._create_missing_cards(season, owned_farmlands)
 
     def get_board(self, season: Season) -> list[SeasonFarmlandCardResponse]:
@@ -154,6 +154,9 @@ class SeasonService:
         if not farmland.owned:
             raise ValueError(f"Farmland '{farmland_number}' is not owned.")
 
+        if farmland.combined_into_id is not None:
+            raise ValueError(f"Farmland '{farmland_number}' is part of a combined field.")
+
         card = self.season_farmland_repository.get_by_season_and_farmland(season.id, farmland.id)
         if card is None:
             card = self.season_farmland_repository.create(
@@ -191,7 +194,7 @@ class SeasonService:
                     farmland_number=row.farmland_number,
                     farmland_name=row.farmland_name,
                     crop=row.crop,
-                    area_ha=float(row.size_ha or 0),
+                    area_ha=float(row.field_size_ha or 0),
                 )
                 for row in rows
             ],
@@ -205,9 +208,9 @@ class SeasonService:
         """
         cards = self.season_farmland_repository.get_all_for_season(season.id)
 
-        total_area_ha = sum(float(card.farmland.size_ha or 0) for card in cards)
+        total_area_ha = sum(card.farmland.field_size_ha for card in cards)
         cropped_cards = [card for card in cards if card.crop is not None]
-        farmed_area_ha = sum(float(card.farmland.size_ha or 0) for card in cards if card.crop)
+        farmed_area_ha = sum(card.farmland.field_size_ha for card in cards if card.crop)
 
         crop_split = self._build_crop_split(cropped_cards, farmed_area_ha)
         estimates = await self._build_estimate_totals(cropped_cards)
@@ -253,6 +256,16 @@ class SeasonService:
 
         return crop.id
 
+    def _owned_non_member_farmlands(self, farm_id: UUID) -> list[Farmland]:
+        """
+        Get a farm's owned farmlands, excluding members of a combined field
+        (only their main farmland should get a card).
+        :param farm_id: the id of the farm.
+        :return: a list of owned, non-member farmlands.
+        """
+        owned_farmlands = self.farmland_repository.get_all_for_farm(farm_id, owned=True)
+        return [farmland for farmland in owned_farmlands if farmland.combined_into_id is None]
+
     def _create_missing_cards(self, season: Season, farmlands: list[Farmland]) -> None:
         """
         Create a card in the given season for every farmland that doesn't
@@ -281,7 +294,7 @@ class SeasonService:
             id=card.id,
             farmland_number=card.farmland.number,
             farmland_name=card.farmland.name,
-            size_ha=card.farmland.size_ha,
+            size_ha=card.farmland.field_size_ha,
             is_farmable=card.farmland.is_farmable,
             crop=card.crop.type if card.crop else None,
             cover_crop=card.cover_crop,
@@ -307,8 +320,8 @@ class SeasonService:
         """
         area_by_crop: dict[str, float] = {}
         for card in cropped_cards:
-            area_by_crop[card.crop.type] = area_by_crop.get(card.crop.type, 0.0) + float(
-                card.farmland.size_ha or 0
+            area_by_crop[card.crop.type] = (
+                area_by_crop.get(card.crop.type, 0.0) + card.farmland.field_size_ha
             )
 
         entries = [

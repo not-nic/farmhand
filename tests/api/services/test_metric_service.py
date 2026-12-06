@@ -5,7 +5,7 @@ Metrics Service Unit Tests.
 import pytest
 
 from src.api.constants import Difficulty, FertilizerTypes, FSData, SoilTypes
-from src.api.core.repositories import CropRepository
+from src.api.core.repositories import CropRepository, FarmlandRepository
 from src.api.services.metrics import MetricService
 from src.api.services.metrics.utils import (
     calculate_fertilizer_kg,
@@ -25,6 +25,11 @@ class TestMetricService:
     def edge_case_crop(self, db):
         """Fixture of an edge case crop (one with 0 base yield / 0 nitrogen)."""
         return CropRepository(db).get_by_id(4)
+
+    @pytest.fixture
+    def farmland_repository(self, db):
+        """Farmland Repository Instance fixture."""
+        return FarmlandRepository(db)
 
     async def test_calculate_yield_on_base_game_farmland(self, db, base_game_farmland, valid_crop):
         """
@@ -364,6 +369,33 @@ class TestMetricService:
             - estimates.estimated_fertilizer_usage.fertilizer_costs,
             3,
         )
+
+    async def test_calculate_seed_usage_doubles_when_an_equal_sized_farmland_is_combined_in(
+        self, db, farm, base_game_farmland, valid_crop, farmland_repository
+    ):
+        """
+        Test that combining an equal-sized farmland into a main farmland
+        doubles the seed usage estimate, since 'field_size_ha' is used
+        instead of the main farmland's own 'size_ha'.
+        """
+        baseline_usage = await MetricService(db).calculate_seed_usage(
+            base_game_farmland, valid_crop
+        )
+
+        equal_sized_member = farmland_repository.create(
+            farm_id=farm.id,
+            number=50,
+            size_ha=base_game_farmland.size_ha,
+            owned=True,
+        )
+        farmland_repository.update(equal_sized_member, combined_into_id=base_game_farmland.id)
+        db.refresh(base_game_farmland)
+
+        combined_usage = await MetricService(db).calculate_seed_usage(
+            base_game_farmland, valid_crop
+        )
+
+        assert combined_usage == pytest.approx(baseline_usage * 2)
 
 
 class SimpleCrop:

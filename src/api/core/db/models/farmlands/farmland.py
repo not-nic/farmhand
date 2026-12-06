@@ -47,6 +47,7 @@ class Farmland(SqlAlchemyBase):
         weeds: Value of the type of weeds in the farmland:
             (0 - None, 1 - Small, 2 - Medium, 3 - Large, 4 - Sprayed)
         created_at: Timestamp of when the farmland was created.
+        combined_into_id: the id of the main farmland this farmland is a member of, if any.
 
     Required fields when creating a new farmland: farm_id, number.
     """
@@ -82,6 +83,21 @@ class Farmland(SqlAlchemyBase):
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, nullable=False)
 
+    combined_into_id: Mapped[UUID | None] = mapped_column(
+        UUID, ForeignKey("farmlands.id", ondelete="SET NULL"), nullable=True
+    )
+    combined_into: Mapped[Farmland | None] = relationship(
+        "Farmland",
+        remote_side=[id],
+        back_populates="members",
+        foreign_keys=[combined_into_id],
+    )
+    members: Mapped[list[Farmland]] = relationship(
+        "Farmland",
+        back_populates="combined_into",
+        foreign_keys=[combined_into_id],
+    )
+
     base_game_state: Mapped[BaseGameFarmlandState] = relationship(
         "BaseGameFarmlandState",
         back_populates="farmland",
@@ -113,6 +129,42 @@ class Farmland(SqlAlchemyBase):
             return None
         scale = self.price_scale if self.price_scale is not None else 1
         return float(self.size_ha) * float(self.price_per_ha) * float(scale)
+
+    @property
+    def field_size_ha(self) -> float:
+        """
+        This farmland's size plus its combined members' sizes.
+        :return: (float) the combined field's size in hectares.
+        """
+        total = float(self.size_ha or 0)
+        total += sum(float(member.size_ha or 0) for member in self.members)
+        return total
+
+    @property
+    def field_soil_types(self) -> dict[str, float] | None:
+        """
+        The soil type split across this farmland and its combined members,
+        weighted by each one's area. Members (or this farmland) with no soil
+        data are ignored.
+        :return: (dict) the area-weighted soil split, or None if none of the
+        group has soil data.
+        """
+        weighted_totals: dict[str, float] = {}
+        total_area = 0.0
+
+        for farmland in [self, *self.members]:
+            if not farmland.soil_types:
+                continue
+
+            area = float(farmland.size_ha or 0)
+            for soil_type, percent in farmland.soil_types.items():
+                weighted_totals[soil_type] = weighted_totals.get(soil_type, 0.0) + (percent * area)
+            total_area += area
+
+        if total_area == 0:
+            return None
+
+        return {soil_type: value / total_area for soil_type, value in weighted_totals.items()}
 
     @property
     def is_farmable(self) -> bool:
