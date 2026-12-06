@@ -18,7 +18,6 @@ Dependencies:
     - SessionDep: Database session object
 """
 
-
 from fastapi import APIRouter, HTTPException, status
 
 from src.api.core.dependencies import CurrentFarm, SessionDep, TaskDep

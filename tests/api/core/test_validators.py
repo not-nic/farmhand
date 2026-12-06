@@ -53,39 +53,6 @@ class TestValidators:
         assert Validators.validate_months(input_string) == input_string
         assert Validators.validate_months([]) == ""
 
-    def test_validate_field_request_model_pass(self):
-        """
-        Test that when given the correct field values separately
-        the validation is correct.
-        """
-        precision_farming_values = {"nitrogen_level": 50, "ph_level": 6.5, "soil_type": "loamy"}
-
-        base_game_values = {"numberfertilized": True, "limed": False}
-
-        assert (
-            Validators.validate_field_request_model(precision_farming_values)
-            == precision_farming_values
-        )
-        assert Validators.validate_field_request_model(base_game_values) == base_game_values
-
-    def test_validate_field_request_model_fail(self):
-        """
-        Test that the validator raises a ValueError when both values of fields
-        are used together.
-        """
-        invalid_input = {
-            "nitrogen_level": 50,
-            "ph_level": 6.5,
-            "soil_type": "loamy",
-            "fertilized": True,
-        }
-
-        with pytest.raises(
-            ValueError,
-            match="Precision Farming field values.*cannot be used with Base Game Field.* ",
-        ):
-            Validators.validate_field_request_model(invalid_input)
-
     def test_validate_github_email_if_exists(self):
         """
         Test that when validating an existing email it remains unchanged.

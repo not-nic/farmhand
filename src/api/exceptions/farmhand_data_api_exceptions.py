@@ -7,4 +7,5 @@ class ServiceUnavailableError(Exception):
     """
     :exception: for when the service is unavailable.
     """
+
     pass

@@ -8,12 +8,10 @@ from decimal import Decimal
 
 import pytest
 
-from src.api.constants import FarmTypes, FertilizerStates, FieldTypes, SoilTypes, WeedStates
-from src.api.core.db.models import Field
+from src.api.constants import FarmTypes, FertilizerStates, WeedStates
+from src.api.core.db.models.farmlands import BaseGameFarmlandState, Farmland, PrecisionFarmlandState
 from src.api.core.db.models.farms import Farm
-from src.api.core.repositories import FarmRepository, FieldRepository
-from src.api.core.schema.fields import FieldRequest, FieldResponse
-from src.api.services.field_service import FieldService
+from src.api.core.repositories import FarmlandRepository, FarmRepository, Repository
 from src.api.services.tasks_service import TaskService
 
 
@@ -58,170 +56,230 @@ def farm(farms) -> Farm:
 @pytest.fixture
 def mock_map_response(httpserver):
     """
-
-    :param httpserver:
-    :return:
+    Fixture providing a realistic data-api 'GET /maps/{id}' response, used when
+    creating a farm: a handful of farmlands (one starting/default plot, one
+    that isn't farmable), a couple of assets, and the map's dimensions.
+    :param httpserver: pytest-httpserver fixture.
+    :return: (tuple) of the httpserver instance and the raw mock response payload.
     """
     mock_id = 123456
     mock_response = {
         "id": mock_id,
         "name": "custom-map-1",
-        "category": "European Map",
+        "category": "European Maps",
         "author": "Simon Pegg",
         "release_date": str(datetime.date(year=2025, month=3, day=11)),
         "version": "1.0.0.0",
+        "width": 2048,
+        "height": 2048,
+        "assets": [
+            {"asset_type": "icon", "asset_uri": "s3://farmhand/custom-map-1/icon.png"},
+            {"asset_type": "overview", "asset_uri": "s3://farmhand/custom-map-1/overview.png"},
+        ],
+        "farmlands": [
+            {
+                "number": 1,
+                "price_per_ha": 1000.0,
+                "price_scale": 1.0,
+                "default": True,
+                "size_ha": 10.5,
+                "coordinates": [[0, 0], [10, 0], [10, 10], [0, 10]],
+                "soil_types": {"loam": 100.0},
+                "area_types": {"farmland": 100.0},
+            },
+            {
+                "number": 2,
+                "price_per_ha": 2000.0,
+                "price_scale": 1.2,
+                "default": False,
+                "size_ha": 8.25,
+                "coordinates": [[10, 0], [20, 0], [20, 10], [10, 10]],
+                "soil_types": {"sandy_loam": 60.0, "loam": 40.0},
+                "area_types": {"farmland": 98.0},
+            },
+            {
+                "number": 3,
+                "price_per_ha": 1500.0,
+                "price_scale": 1.0,
+                "default": False,
+                "size_ha": 5.0,
+                "coordinates": [[20, 0], [25, 0], [25, 5], [20, 5]],
+                "soil_types": {"silty_clay": 100.0},
+                "area_types": {"farmland": 40.0, "forest": 60.0},
+            },
+        ],
     }
 
-    httpserver.expect_request(f"/maps/{mock_id}", method="GET").respond_with_json(mock_response, status=200)
+    httpserver.expect_request(f"/maps/{mock_id}", method="GET").respond_with_json(
+        mock_response, status=200
+    )
 
     return httpserver, mock_response
 
 
 @pytest.fixture
-def base_game_fields(farms: list[Farm], db) -> list[FieldResponse]:
+def base_game_farmlands(farms: list[Farm], db) -> list[Farmland]:
     """
-    Fixture containing a list of base game fields.
-    :return: list(FieldResponse) of base game fields.
+    Fixture containing a list of base game farmlands (owned, on a base game farm)
+    with varied work states, used across farmland route and metric service tests.
+    :param farms: farms fixture
+    :param db: database session fixture.
+    :return: list(Farmland) of base game farmlands.
     """
-    field_service = FieldService(db)
-    return [
-        field_service.create_field_by_field_type(
-            field_request=FieldRequest(
-                number=1,
-                size=Decimal(15.0),
-                owned=True,
-                ground_type="planted",
-                field_type=FieldTypes.BASE_FIELD,
-                plowed=True,
-                rolled=True,
-                mulched=True,
-                weeds=WeedStates.NO_WEEDS,
-                fertilized=FertilizerStates.ONE_HUNDRED_PERCENT,
-                limed=True,
-            ),
-            current_farm=farms[0],
-        ),
-        field_service.create_field_by_field_type(
-            field_request=FieldRequest(
-                number=2,
-                size=Decimal(20.0),
-                owned=True,
-                ground_type="growing",
-                field_type=FieldTypes.BASE_FIELD,
-                plowed=True,
-                rolled=True,
-                mulched=False,
-                weeds=WeedStates.MEDIUM_WEEDS,
-                fertilized=FertilizerStates.FIFTY_PERCENT,
-                limed=True,
-            ),
-            current_farm=farms[0],
-        ),
-        field_service.create_field_by_field_type(
-            field_request=FieldRequest(
-                number=3,
-                size=Decimal(10.5),
-                owned=True,
-                ground_type="ready to harvest",
-                field_type=FieldTypes.BASE_FIELD,
-                plowed=True,
-                rolled=True,
-                mulched=False,
-                weeds=WeedStates.MEDIUM_WEEDS,
-                fertilized=FertilizerStates.FIFTY_PERCENT,
-                limed=True,
-            ),
-            current_farm=farms[0],
-        ),
+    farmland_repository = FarmlandRepository(db)
+    state_repository = Repository(db, BaseGameFarmlandState)
+
+    entries = [
+        {
+            "number": 1,
+            "size_ha": Decimal("15.0"),
+            "price_per_ha": Decimal("1000.00"),
+            "price_scale": Decimal("1.0"),
+            "starting": True,
+            "owned": True,
+            "plowed": True,
+            "rolled": True,
+            "mulched": True,
+            "weeds": WeedStates.NO_WEEDS,
+            "soil_types": {"loam": 100.0},
+            "area_types": {"farmland": 100.0},
+            "coordinates": [[0, 0], [10, 0], [10, 10], [0, 10]],
+            "state": {"fertilized": FertilizerStates.ONE_HUNDRED_PERCENT, "limed": True},
+        },
+        {
+            "number": 2,
+            "size_ha": Decimal("20.0"),
+            "price_per_ha": Decimal("1200.00"),
+            "price_scale": Decimal("1.0"),
+            "starting": False,
+            "owned": True,
+            "plowed": True,
+            "rolled": True,
+            "mulched": False,
+            "weeds": WeedStates.MEDIUM_WEEDS,
+            "soil_types": {"sandy_loam": 100.0},
+            "area_types": {"farmland": 30.0, "forest": 70.0},
+            "coordinates": [[0, 0], [20, 0], [20, 20], [0, 20]],
+            "state": {"fertilized": FertilizerStates.FIFTY_PERCENT, "limed": True},
+        },
+        {
+            "number": 3,
+            "size_ha": Decimal("10.5"),
+            "price_per_ha": Decimal("900.00"),
+            "price_scale": Decimal("1.0"),
+            "starting": False,
+            "owned": False,
+            "plowed": True,
+            "rolled": True,
+            "mulched": False,
+            "weeds": WeedStates.MEDIUM_WEEDS,
+            "soil_types": {"loamy_sand": 100.0},
+            "area_types": {"farmland": 100.0},
+            "coordinates": [[0, 0], [10, 0], [10, 10], [0, 10]],
+            "state": {"fertilized": FertilizerStates.FIFTY_PERCENT, "limed": True},
+        },
     ]
 
+    farmlands = []
+    for entry in entries:
+        state = entry.pop("state")
+        farmland = farmland_repository.create(farm_id=farms[0].id, **entry)
+        state_repository.create(id=farmland.id, **state)
+        farmlands.append(farmland_repository.get_by_id(farmland.id))
+
+    return farmlands
+
 
 @pytest.fixture
-def precision_farming_fields(farms, db) -> list[FieldResponse]:
+def precision_farming_farmlands(farms: list[Farm], db) -> list[Farmland]:
     """
-    Fixture containing a list of precision farming fields.
-    :param db: database fixture
-    :param farms: the farms to link fields to
+    Fixture containing a list of precision farming farmlands (owned, on a precision
+    farming farm) with varied work states, used across farmland route and metric
+    service tests.
+    :param farms: farms fixture
+    :param db: database session fixture.
+    :return: list(Farmland) of precision farming farmlands.
     """
-    field_service = FieldService(db)
+    farmland_repository = FarmlandRepository(db)
+    state_repository = Repository(db, PrecisionFarmlandState)
 
-    precision_fields = [
-        field_service.create_field_by_field_type(
-            field_request=FieldRequest(
-                number=1,
-                size=Decimal(15.0),
-                owned=True,
-                ground_type="planted",
-                field_type=FieldTypes.PRECISION_FARMING_FIELD,
-                plowed=True,
-                rolled=True,
-                mulched=True,
-                weeds=WeedStates.NO_WEEDS,
-                nitrogen_level=200,
-                ph_level=6.500,
-                soil_type=SoilTypes.SANDY_LOAM,
-            ),
-            current_farm=farms[1],
-        ),
-        field_service.create_field_by_field_type(
-            field_request=FieldRequest(
-                number=2,
-                size=Decimal(20.0),
-                owned=True,
-                ground_type="growing",
-                field_type=FieldTypes.PRECISION_FARMING_FIELD,
-                plowed=True,
-                rolled=True,
-                mulched=False,
-                weeds=WeedStates.MEDIUM_WEEDS,
-                nitrogen_level=100,
-                ph_level=5.0,
-                soil_type=SoilTypes.LOAM,
-            ),
-            current_farm=farms[1],
-        ),
-        field_service.create_field_by_field_type(
-            field_request=FieldRequest(
-                number=3,
-                size=Decimal(10.5),
-                owned=True,
-                ground_type="ready to harvest",
-                field_type=FieldTypes.PRECISION_FARMING_FIELD,
-                plowed=True,
-                rolled=True,
-                mulched=False,
-                weeds=WeedStates.MEDIUM_WEEDS,
-                nitrogen_level=100,
-                ph_level=5.0,
-                soil_type=SoilTypes.SILTY_CLAY,
-            ),
-            current_farm=farms[1],
-        ),
+    entries = [
+        {
+            "number": 1,
+            "size_ha": Decimal("15.0"),
+            "price_per_ha": Decimal("1000.00"),
+            "price_scale": Decimal("1.0"),
+            "starting": True,
+            "owned": True,
+            "plowed": True,
+            "rolled": True,
+            "mulched": True,
+            "weeds": WeedStates.NO_WEEDS,
+            "soil_types": {"sandy_loam": 100.0},
+            "area_types": {"farmland": 100.0},
+            "coordinates": [[0, 0], [10, 0], [10, 10], [0, 10]],
+            "state": {"nitrogen_level": 200, "ph_level": 6.500},
+        },
+        {
+            "number": 2,
+            "size_ha": Decimal("20.0"),
+            "price_per_ha": Decimal("1200.00"),
+            "price_scale": Decimal("1.0"),
+            "starting": False,
+            "owned": True,
+            "plowed": True,
+            "rolled": True,
+            "mulched": False,
+            "weeds": WeedStates.MEDIUM_WEEDS,
+            "soil_types": {"loam": 100.0},
+            "area_types": {"farmland": 20.0, "forest": 80.0},
+            "coordinates": [[0, 0], [20, 0], [20, 20], [0, 20]],
+            "state": {"nitrogen_level": 100, "ph_level": 5.0},
+        },
+        {
+            "number": 3,
+            "size_ha": Decimal("10.5"),
+            "price_per_ha": Decimal("900.00"),
+            "price_scale": Decimal("1.0"),
+            "starting": False,
+            "owned": False,
+            "plowed": True,
+            "rolled": True,
+            "mulched": False,
+            "weeds": WeedStates.MEDIUM_WEEDS,
+            "soil_types": {"silty_clay": 100.0},
+            "area_types": {"farmland": 100.0},
+            "coordinates": [[0, 0], [10, 0], [10, 10], [0, 10]],
+            "state": {"nitrogen_level": 100, "ph_level": 5.0},
+        },
     ]
 
-    return precision_fields
+    farmlands = []
+    for entry in entries:
+        state = entry.pop("state")
+        farmland = farmland_repository.create(farm_id=farms[1].id, **entry)
+        state_repository.create(id=farmland.id, **state)
+        farmlands.append(farmland_repository.get_by_id(farmland.id))
+
+    return farmlands
 
 
 @pytest.fixture
-def base_game_field(base_game_fields, db) -> Field:
+def base_game_farmland(base_game_farmlands) -> Farmland:
     """
-    Fixture for a single base game field.
-    :param db: database fixture.
-    :param base_game_fields: base fields fixture.
+    Fixture for a single base game farmland.
+    :param base_game_farmlands: base game farmlands fixture.
     """
-    field_repository = FieldRepository(db)
-    return field_repository.get_by_id(base_game_fields[0].id)
+    return base_game_farmlands[0]
 
 
 @pytest.fixture
-def precision_farming_field(precision_farming_fields, db) -> Field:
+def precision_farming_farmland(precision_farming_farmlands) -> Farmland:
     """
-    Fixture for a single precision farming field.
-    :param db: database fixture.
-    :param precision_farming_fields: precision farming fields fixture.
+    Fixture for a single precision farming farmland.
+    :param precision_farming_farmlands: precision farming farmlands fixture.
     """
-    field_repository = FieldRepository(db)
-    return field_repository.get_by_id(precision_farming_fields[0].id)
+    return precision_farming_farmlands[0]
 
 
 @pytest.fixture

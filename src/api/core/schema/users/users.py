@@ -2,7 +2,6 @@
 Python module containing pydantic models for Users.
 """
 
-
 from pydantic import BaseModel, Field, model_validator
 
 

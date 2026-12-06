@@ -2,7 +2,6 @@
 Farmhand util functions.
 """
 
-
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 

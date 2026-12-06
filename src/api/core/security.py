@@ -3,7 +3,6 @@ Security module for handling various secure functions such as JWT encoding / dec
 OAuth configuration and password hashing.
 """
 
-
 import bcrypt
 import jwt
 from authlib.integrations.starlette_client import OAuth
@@ -46,10 +45,7 @@ class Security:
         :param hashed_password: hashed password stored in DB
         :return: boolean if the password matches hash.
         """
-        return bcrypt.checkpw(
-            plain_password.encode("utf-8"),
-            hashed_password.encode("utf-8")
-        )
+        return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
 
     @staticmethod
     def get_password_hash(password: str) -> str:
@@ -58,10 +54,7 @@ class Security:
         :param password: Plaintext password
         :return: hashed password
         """
-        return bcrypt.hashpw(
-            password.encode("utf-8"),
-            bcrypt.gensalt()
-        ).decode("utf-8")
+        return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
     @staticmethod
     def get_user_by_auth_type(token: TokenModel, user_repository: UserRepository) -> User | None:
@@ -104,5 +97,5 @@ class Security:
                 token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM]
             )
             return TokenModel(**payload)
-        except (jwt.ExpiredSignatureError, jwt.InvalidTokenError):
+        except jwt.ExpiredSignatureError, jwt.InvalidTokenError:
             raise

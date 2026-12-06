@@ -47,19 +47,18 @@ async def create_farm(
             farm_request.map_id,
             farm_request.farm_type,
             farm_request.difficulty,
-            current_user
+            current_user,
+            name=farm_request.name,
+            description=farm_request.description,
         )
         return FarmResponse(**new_farm.to_dict())
     except ServiceUnavailableError:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Unable to communicate with farmhand-data-api."
+            detail="Unable to communicate with farmhand-data-api.",
         )
     except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Map not found."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Map not found.")
 
 
 @router.get(

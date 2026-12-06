@@ -59,9 +59,7 @@ def calculate_fertilizer_usage_by_time(
     }
 
     if fertilizer_type not in FertilizerTypes:
-        raise ValueError(
-            f"Invalid fertilizer type. Expected: {list(FertilizerTypes)}"
-        )
+        raise ValueError(f"Invalid fertilizer type. Expected: {list(FertilizerTypes)}")
 
     time_seconds = calculate_working_time(
         size=field_size, working_speed=working_speed, implement_width=implement_width
