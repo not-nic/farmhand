@@ -8,9 +8,27 @@
     "growth_stages": 7,
     "growth_duration": 10,
     "root_crop": false,
-
-    "planted_in": ["September", "October"],
-    "harvested_in": ["July", "August", "September"]
+    "planted_in": [
+      "September",
+      "October"
+    ],
+    "harvested_in": [
+      "July",
+      "August",
+      "September"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 140.0,
+      "sandy_loam": 180.0,
+      "loam": 200.0,
+      "silty_clay": 160.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Barley",
@@ -21,9 +39,26 @@
     "growth_stages": 6,
     "growth_duration": 9,
     "root_crop": false,
-
-    "planted_in": ["September", "October"],
-    "harvested_in": ["June", "July"]
+    "planted_in": [
+      "September",
+      "October"
+    ],
+    "harvested_in": [
+      "June",
+      "July"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 120.0,
+      "sandy_loam": 140.0,
+      "loam": 180.0,
+      "silty_clay": 120.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Oats",
@@ -34,9 +69,26 @@
     "growth_stages": 4,
     "growth_duration": 4,
     "root_crop": false,
-
-    "planted_in": ["March", "April"],
-    "harvested_in": ["July", "August"]
+    "planted_in": [
+      "March",
+      "April"
+    ],
+    "harvested_in": [
+      "July",
+      "August"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 80.0,
+      "sandy_loam": 100.0,
+      "loam": 140.0,
+      "silty_clay": 100.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Canola",
@@ -47,9 +99,26 @@
     "growth_stages": 8,
     "growth_duration": 11,
     "root_crop": false,
-
-    "planted_in": ["March", "April"],
-    "harvested_in": ["July", "August"]
+    "planted_in": [
+      "March",
+      "April"
+    ],
+    "harvested_in": [
+      "July",
+      "August"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 140.0,
+      "sandy_loam": 180.0,
+      "loam": 200.0,
+      "silty_clay": 160.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Sorghum",
@@ -60,22 +129,56 @@
     "growth_stages": 4,
     "growth_duration": 4,
     "root_crop": false,
-
-    "planted_in": ["April", "May"],
-    "harvested_in": ["August", "September"]
+    "planted_in": [
+      "April",
+      "May"
+    ],
+    "harvested_in": [
+      "August",
+      "September"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 100.0,
+      "sandy_loam": 120.0,
+      "loam": 160.0,
+      "silty_clay": 140.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Soybeans",
     "yield_per_ha": 4500,
     "seeds_per_ha": 300,
     "nitrogen_per_kg_ha": 0,
-    "price": 0.770,
+    "price": 0.77,
     "growth_stages": 6,
     "growth_duration": 6,
     "root_crop": false,
-
-    "planted_in": ["April", "May"],
-    "harvested_in": ["October", "November"]
+    "planted_in": [
+      "April",
+      "May"
+    ],
+    "harvested_in": [
+      "October",
+      "November"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 0.0,
+      "sandy_loam": 0.0,
+      "loam": 0.0,
+      "silty_clay": 0.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Sunflowers",
@@ -86,9 +189,26 @@
     "growth_stages": 6,
     "growth_duration": 7,
     "root_crop": false,
-
-    "planted_in": ["April", "May"],
-    "harvested_in": ["October", "November"]
+    "planted_in": [
+      "April",
+      "May"
+    ],
+    "harvested_in": [
+      "October",
+      "November"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 60.0,
+      "sandy_loam": 80.0,
+      "loam": 120.0,
+      "silty_clay": 80.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Maize",
@@ -99,9 +219,26 @@
     "growth_stages": 6,
     "growth_duration": 6,
     "root_crop": true,
-
-    "planted_in": ["April", "May"],
-    "harvested_in": ["October", "November"]
+    "planted_in": [
+      "April",
+      "May"
+    ],
+    "harvested_in": [
+      "October",
+      "November"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 120.0,
+      "sandy_loam": 160.0,
+      "loam": 200.0,
+      "silty_clay": 180.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Long Grain Rice",
@@ -112,9 +249,24 @@
     "growth_stages": 6,
     "growth_duration": 5,
     "root_crop": false,
-
-    "planted_in": ["April"],
-    "harvested_in": ["September"]
+    "planted_in": [
+      "April"
+    ],
+    "harvested_in": [
+      "September"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 100.0,
+      "sandy_loam": 120.0,
+      "loam": 140.0,
+      "silty_clay": 130.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Rice",
@@ -125,9 +277,26 @@
     "growth_stages": 6,
     "growth_duration": 4,
     "root_crop": false,
-
-    "planted_in": ["April", "May"],
-    "harvested_in": ["August", "September"]
+    "planted_in": [
+      "April",
+      "May"
+    ],
+    "harvested_in": [
+      "August",
+      "September"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 100.0,
+      "sandy_loam": 120.0,
+      "loam": 140.0,
+      "silty_clay": 130.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Spinach",
@@ -138,9 +307,26 @@
     "growth_stages": 3,
     "growth_duration": 3,
     "root_crop": false,
-
-    "planted_in": ["March", "April", "May"],
-    "harvested_in": ["All"]
+    "planted_in": [
+      "March",
+      "April",
+      "May"
+    ],
+    "harvested_in": [
+      "All"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 150.0,
+      "sandy_loam": 160.0,
+      "loam": 170.0,
+      "silty_clay": 160.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Peas",
@@ -151,9 +337,27 @@
     "growth_stages": 4,
     "growth_duration": 4,
     "root_crop": false,
-
-    "planted_in": ["March", "April"],
-    "harvested_in": ["July", "August", "September"]
+    "planted_in": [
+      "March",
+      "April"
+    ],
+    "harvested_in": [
+      "July",
+      "August",
+      "September"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 0.0,
+      "sandy_loam": 0.0,
+      "loam": 0.0,
+      "silty_clay": 0.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Green Beans",
@@ -164,9 +368,29 @@
     "growth_stages": 4,
     "growth_duration": 4,
     "root_crop": false,
-
-    "planted_in": ["April", "May", "June"],
-    "harvested_in": ["August", "September", "October", "November"]
+    "planted_in": [
+      "April",
+      "May",
+      "June"
+    ],
+    "harvested_in": [
+      "August",
+      "September",
+      "October",
+      "November"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 100.0,
+      "sandy_loam": 110.0,
+      "loam": 130.0,
+      "silty_clay": 120.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Grapes",
@@ -177,22 +401,58 @@
     "growth_stages": 4,
     "growth_duration": 6,
     "root_crop": false,
-
-    "planted_in": ["March", "April", "May"],
-    "harvested_in": ["September", "October"]
+    "planted_in": [
+      "March",
+      "April",
+      "May"
+    ],
+    "harvested_in": [
+      "September",
+      "October"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 70.0,
+      "sandy_loam": 80.0,
+      "loam": 90.0,
+      "silty_clay": 75.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Olives",
     "yield_per_ha": 9200,
     "seeds_per_ha": 0,
     "nitrogen_per_kg_ha": 60,
-    "price": 0.430,
+    "price": 0.43,
     "growth_stages": 4,
     "growth_duration": 7,
     "root_crop": false,
-
-    "planted_in": ["March", "April", "May", "June"],
-    "harvested_in": ["October"]
+    "planted_in": [
+      "March",
+      "April",
+      "May",
+      "June"
+    ],
+    "harvested_in": [
+      "October"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 80.0,
+      "sandy_loam": 110.0,
+      "loam": 120.0,
+      "silty_clay": 100.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Potatoes",
@@ -203,9 +463,26 @@
     "growth_stages": 4,
     "growth_duration": 5,
     "root_crop": true,
-
-    "planted_in": ["March", "April"],
-    "harvested_in": ["August", "September"]
+    "planted_in": [
+      "March",
+      "April"
+    ],
+    "harvested_in": [
+      "August",
+      "September"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 100.0,
+      "sandy_loam": 120.0,
+      "loam": 160.0,
+      "silty_clay": 140.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Sugar Beets",
@@ -216,22 +493,56 @@
     "growth_stages": 4,
     "growth_duration": 7,
     "root_crop": true,
-
-    "planted_in": ["March", "April"],
-    "harvested_in": ["October", "November"]
+    "planted_in": [
+      "March",
+      "April"
+    ],
+    "harvested_in": [
+      "October",
+      "November"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 120.0,
+      "sandy_loam": 140.0,
+      "loam": 180.0,
+      "silty_clay": 160.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Cotton",
     "yield_per_ha": 4970,
     "seeds_per_ha": 500,
     "nitrogen_per_kg_ha": 120,
-    "price": 1.390,
+    "price": 1.39,
     "growth_stages": 4,
     "growth_duration": 8,
     "root_crop": true,
-
-    "planted_in": ["February", "March"],
-    "harvested_in": ["October", "November"]
+    "planted_in": [
+      "February",
+      "March"
+    ],
+    "harvested_in": [
+      "October",
+      "November"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 80.0,
+      "sandy_loam": 100.0,
+      "loam": 120.0,
+      "silty_clay": 100.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Sugarcane",
@@ -242,9 +553,26 @@
     "growth_stages": 4,
     "growth_duration": 7,
     "root_crop": true,
-
-    "planted_in": ["March", "April"],
-    "harvested_in": ["October", "November"]
+    "planted_in": [
+      "March",
+      "April"
+    ],
+    "harvested_in": [
+      "October",
+      "November"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 120.0,
+      "sandy_loam": 160.0,
+      "loam": 200.0,
+      "silty_clay": 180.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Poplar",
@@ -255,9 +583,29 @@
     "growth_stages": 13,
     "growth_duration": 13,
     "root_crop": true,
-
-    "planted_in": ["March", "April", "May", "June", "July", "August"],
-    "harvested_in": ["All"]
+    "planted_in": [
+      "March",
+      "April",
+      "May",
+      "June",
+      "July",
+      "August"
+    ],
+    "harvested_in": [
+      "All"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 120.0,
+      "sandy_loam": 160.0,
+      "loam": 180.0,
+      "silty_clay": 140.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Carrots",
@@ -268,9 +616,30 @@
     "growth_stages": 4,
     "growth_duration": 4,
     "root_crop": true,
-
-    "planted_in": ["April", "May", "June", "July"],
-    "harvested_in": ["August", "September", "October", "November"]
+    "planted_in": [
+      "April",
+      "May",
+      "June",
+      "July"
+    ],
+    "harvested_in": [
+      "August",
+      "September",
+      "October",
+      "November"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 80.0,
+      "sandy_loam": 90.0,
+      "loam": 110.0,
+      "silty_clay": 100.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Parsnips",
@@ -281,9 +650,28 @@
     "growth_stages": 4,
     "growth_duration": 4,
     "root_crop": true,
-
-    "planted_in": ["April", "May", "June"],
-    "harvested_in": ["August", "September", "October"]
+    "planted_in": [
+      "April",
+      "May",
+      "June"
+    ],
+    "harvested_in": [
+      "August",
+      "September",
+      "October"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 100.0,
+      "sandy_loam": 120.0,
+      "loam": 140.0,
+      "silty_clay": 140.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Beetroot",
@@ -294,9 +682,28 @@
     "growth_stages": 4,
     "growth_duration": 4,
     "root_crop": true,
-
-    "planted_in": ["April", "May", "June"],
-    "harvested_in": ["August", "September", "October"]
+    "planted_in": [
+      "April",
+      "May",
+      "June"
+    ],
+    "harvested_in": [
+      "August",
+      "September",
+      "October"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 100.0,
+      "sandy_loam": 120.0,
+      "loam": 140.0,
+      "silty_clay": 140.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Grass",
@@ -307,9 +714,32 @@
     "growth_stages": 3,
     "growth_duration": 3,
     "root_crop": false,
-
-    "planted_in": ["March", "April", "May", "June", "July", "August", "September", "October", "November"],
-    "harvested_in": ["All"]
+    "planted_in": [
+      "March",
+      "April",
+      "May",
+      "June",
+      "July",
+      "August",
+      "September",
+      "October",
+      "November"
+    ],
+    "harvested_in": [
+      "All"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 50.0,
+      "sandy_loam": 55.0,
+      "loam": 65.0,
+      "silty_clay": 65.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.8,
+      "sandy_loam": 1.0,
+      "loam": 1.25,
+      "silty_clay": 0.9
+    }
   },
   {
     "type": "Oilseed Radish",
@@ -320,8 +750,30 @@
     "growth_stages": 3,
     "growth_duration": 3,
     "root_crop": false,
-
-    "planted_in": ["March", "April", "May", "June", "July", "August", "September", "October"],
-    "harvested_in": ["All"]
+    "planted_in": [
+      "March",
+      "April",
+      "May",
+      "June",
+      "July",
+      "August",
+      "September",
+      "October"
+    ],
+    "harvested_in": [
+      "All"
+    ],
+    "nitrogen_targets": {
+      "loamy_sand": 0.0,
+      "sandy_loam": 0.0,
+      "loam": 0.0,
+      "silty_clay": 0.0
+    },
+    "yield_potential": {
+      "loamy_sand": 0.0,
+      "sandy_loam": 0.0,
+      "loam": 0.0,
+      "silty_clay": 0.0
+    }
   }
 ]

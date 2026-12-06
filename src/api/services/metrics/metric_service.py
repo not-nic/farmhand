@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 
 from src.api.constants import (
     FarmTypes,
-    FertilizerEffect,
     FertilizerStates,
     FertilizerTypes,
     FSData,
@@ -42,34 +41,50 @@ class MetricService:
 
     async def build_estimates(self, farmland: Farmland, crop: Crop) -> MetricsResponseModel:
         """
-        Build yield, profit, seed and fertilizer estimates for a crop on a farmland.
+        Build yield, harvest value, seed, fertilizer and income estimates for a crop on a farmland.
         :param farmland: the farmland to estimate for.
         :param crop: the crop to estimate for.
         :return: (MetricsResponseModel) the combined estimates.
         """
         estimated_yield = await self.calculate_yield(farmland, crop)
-        estimated_profit = await self.estimate_profit(farmland, estimated_yield, crop)
+        estimated_harvest_value = await self.estimate_harvest_value(farmland, estimated_yield, crop)
 
         seed_usage = await self.calculate_seed_usage(farmland, crop)
         seed_costs = self.estimate_seed_costs(seed_usage)
 
-        fertilizer_usage = await self.calculate_fertilizer_usage(farmland)
+        fertilizer_usage = await self.calculate_fertilizer_usage(farmland, crop)
         fertilizer_costs = self.calculate_fertilizer_cost(fertilizer_usage, FertilizerTypes.SOLID)
+
+        target_nitrogen_kg_ha = None
+        target_ph = None
+        if farmland.farm.farm_type == FarmTypes.PRECISION_FARMING:
+            target_nitrogen_kg_ha = self.target_nitrogen(crop, farmland.soil_types)
+            target_ph = self.target_ph(farmland.soil_types)
 
         return MetricsResponseModel(
             estimated_yield=PotentialYieldModel(
-                potential_yield=estimated_yield, potential_profit=estimated_profit
+                potential_yield=estimated_yield, harvest_value=estimated_harvest_value
             ),
             estimated_seed_usage=SeedUsageModel(seed_usage=seed_usage, seed_costs=seed_costs),
             estimated_fertilizer_usage=FertilizerUsageModel(
                 fertilizer_usage=fertilizer_usage, fertilizer_costs=fertilizer_costs
             ),
+            estimated_harvest_income=self.estimate_harvest_income(
+                estimated_harvest_value, seed_costs, fertilizer_costs
+            ),
+            target_nitrogen_kg_ha=target_nitrogen_kg_ha,
+            target_ph=target_ph,
         )
 
     async def calculate_yield(self, farmland: Farmland, crop: Crop) -> float:
         """
         Calculate the expected yield for a crop on a farmland based on its size, soil
         composition, work state, and the owning farm's type (base game or precision farming).
+
+        Precision farming farmlands assume the correct rate is always applied: yield is
+        scaled by the soil-weighted yield potential, and the pH bonus is the full bonus
+        for each soil type's own optimal pH.
+
         :param farmland: the farmland to calculate the yield for.
         :param crop: the crop to calculate the yield of.
         :return: (float) of the expected yield
@@ -88,12 +103,10 @@ class MetricService:
                 limed=farmland.base_game_state.limed,
             )
         elif farm_type == FarmTypes.PRECISION_FARMING:
-            expected_yield_per_ha += self._calculate_precision_farming_fertilization(
-                base_yield=base_yield,
-                nitrogen_level=farmland.precision_state.nitrogen_level,
-                ph_level=farmland.precision_state.ph_level,
-                soil_types=farmland.soil_types,
-                crop=crop,
+            yield_potential = self.soil_yield_potential(crop, farmland.soil_types)
+            ph_bonus_percent = self._full_ph_bonus_percent(farmland.soil_types)
+            expected_yield_per_ha = (expected_yield_per_ha * yield_potential) + (
+                base_yield * (ph_bonus_percent / 100)
             )
         else:
             logger.error(
@@ -105,16 +118,28 @@ class MetricService:
         logger.info(f"Improved Yield Per Ha: {expected_yield_per_ha} for Crop: {crop.type}")
         return float(farmland.size_ha) * expected_yield_per_ha
 
-    async def estimate_profit(
+    @staticmethod
+    def estimate_harvest_income(
+        harvest_value: float, seed_costs: float, fertilizer_costs: float
+    ) -> float:
+        """
+        Estimate the harvest income after seed and fertilizer costs.
+        :param harvest_value: the estimated sale value of the harvest.
+        :param seed_costs: the estimated seed costs.
+        :param fertilizer_costs: the estimated fertilizer costs.
+        :return: (float) the estimated harvest income, fixed to 3dp.
+        """
+        return round(harvest_value - seed_costs - fertilizer_costs, 3)
+
+    async def estimate_harvest_value(
         self, farmland: Farmland, estimated_yield: float, crop: Crop
     ) -> float:
         """
-        Estimate the profit for the crop on a farmland from the estimated yield and the
-        owning farm's difficulty.
+        Estimate the harvest's sale value from the yield, crop price and farm difficulty.
         :param farmland: the farmland to get the farm's difficulty from.
         :param estimated_yield: the estimated yield of the farmland.
-        :param crop: the crop to estimate profit for.
-        :return: (float) of the estimated profit, fixed to 3dp.
+        :param crop: the crop to value.
+        :return: (float) of the estimated harvest value, fixed to 3dp.
         """
         difficulty = farmland.farm.difficulty.multiplier
         return round((estimated_yield * crop.price) * difficulty, 3)
@@ -139,16 +164,18 @@ class MetricService:
         return seed_usage * FSData.BASE_SEED_PRICE.value
 
     @staticmethod
-    async def calculate_fertilizer_usage(farmland: Farmland) -> float:
+    async def calculate_fertilizer_usage(farmland: Farmland, crop: Crop) -> float:
         """
         Calculate fertilizer usage (litres) for base game or precision farming farmlands.
 
         Base Game: Uses working speed and implement width, returns 'SOLID' fertilizer usage.
-        Precision Farming: Uses 'SOLID' fertilizer density.
+        Precision Farming: Uses the crop's soil-weighted target nitrogen (kg/ha), assuming
+        the correct rate is always applied.
 
         Results should match if both farmland stats are identical.
 
         :param farmland: The current farmland.
+        :param crop: The crop to get the target nitrogen rate for (precision farming only).
         :return: Fertilizer usage in litres (float).
         """
         logger.info(f"Calculating Fertilization on Farmland: {farmland.number} ({farmland.id})")
@@ -161,8 +188,9 @@ class MetricService:
                 fertilizer_type=FertilizerTypes.SOLID,
             )
         elif farm_type == FarmTypes.PRECISION_FARMING:
+            target_nitrogen_kg_ha = MetricService.target_nitrogen(crop, farmland.soil_types)
             total_fertilizer_kg = calculate_fertilizer_kg(
-                rate=farmland.precision_state.nitrogen_level,
+                rate=target_nitrogen_kg_ha,
                 field_size=float(farmland.size_ha),
             )
             return total_fertilizer_kg / FSData.SOLID_FERTILIZER_DENSITY.value
@@ -223,32 +251,6 @@ class MetricService:
         limed_increase = self._calculate_bonus(base_yield, limed, FSData.LIMED.value)
         return fertilizer_increase + limed_increase
 
-    def _calculate_precision_farming_fertilization(
-        self,
-        base_yield: float,
-        nitrogen_level: int,
-        ph_level: float,
-        soil_types: dict[str, float] | None,
-        crop: Crop,
-    ) -> float:
-        """
-        Calculates the yield increases for a precision farming farmland (nitrogen level,
-        ph level, soil composition).
-        :param base_yield: the base yield of the crop.
-        :param nitrogen_level: the farmland's nitrogen level
-        :param ph_level: the farmland's pH level
-        :param soil_types: the farmland's soil type percentage distribution.
-        :param crop: the crop to get its perfect nitrogen level from.
-        :return: (float) of the precision farming farmland increases.
-        """
-        nitrogen_level_increase = base_yield * (
-            self.nitrogen_level_to_percent(nitrogen_level, crop.nitrogen_per_kg_ha) / 100
-        )
-
-        ph_increase = base_yield * (self.weighted_ph_bonus_percent(ph_level, soil_types) / 100)
-
-        return nitrogen_level_increase + ph_increase
-
     @staticmethod
     def _calculate_bonus(base_yield: float, condition: bool, factor: float) -> float:
         """
@@ -260,40 +262,6 @@ class MetricService:
         :return: (float) of the base yield increase or 0 if false.
         """
         return base_yield * (factor / 100) if condition else 0
-
-    @staticmethod
-    def nitrogen_level_to_percent(nitrogen_level: int, crop_required_nitrogen: int) -> float:
-        """
-        Function to convert a nitrogen level into its 'fertilizer' percent
-        and apply penalties for too little and too high nitrogen.
-        :param nitrogen_level: the nitrogen level of the farmland
-        :param crop_required_nitrogen: the required nitrogen for a given crop.
-        :return: (float) the percentage of fertilizer to apply to a farmland (max 45%).
-        """
-        logger.info(
-            f"Nitrogen Level: {nitrogen_level} - Crop Perfect Nitrogen: {crop_required_nitrogen}"
-        )
-
-        # catch edge cases for grass, oil seed and soybeans that have a 0kg/ha perfect nitrogen
-        if crop_required_nitrogen == 0 or crop_required_nitrogen is None:
-            return FertilizerEffect.FULLY_FERTILIZED.value
-
-        # Calculate the percentage when the nitrogen level is less than or equal to the perfect nitrogen level
-        if nitrogen_level <= crop_required_nitrogen:
-            logger.info(
-                "Nitrogen level is less than or equal to crops returning up to a 45% percentage (max)"
-            )
-            nitrogen_percentage = (
-                nitrogen_level / crop_required_nitrogen
-            ) * FertilizerEffect.FULLY_FERTILIZED.value
-        else:
-            # Apply a penalty if the nitrogen level is greater than the perfect nitrogen level
-            # Unsure exactly how this calculated in game (will likely need to revisit when PF comes out for FS25)
-            logger.info("Nitrogen level is greater than required nitrogen, applying reduction")
-            excess = nitrogen_level / crop_required_nitrogen
-            nitrogen_percentage = FertilizerEffect.FULLY_FERTILIZED.value / excess
-
-        return max(nitrogen_percentage, 0)
 
     @staticmethod
     def ph_level_to_percent(ph_level: float, soil_type: SoilTypes) -> int:
@@ -357,3 +325,139 @@ class MetricService:
             return 0.0
 
         return weighted_total / total_share
+
+    @staticmethod
+    def _full_ph_bonus_percent(soil_types: dict[str, float] | None) -> float:
+        """
+        Calculate the pH yield bonus assuming each soil type is at its own
+        optimal pH, weighted by its share of the farmland.
+        :param soil_types: the farmland's soil type percentage distribution.
+        :return: (float) the weighted full pH bonus percentage, or 0 if no valid soil types.
+        """
+        if not soil_types:
+            return 0.0
+
+        weighted_total = 0.0
+        total_share = 0.0
+
+        for soil_type_key, share in soil_types.items():
+            if share <= 0:
+                continue
+
+            try:
+                soil_type = SoilTypes(soil_type_key)
+            except ValueError:
+                continue
+
+            thresholds = get_soil_type_expected_ph(soil_type)
+            if not thresholds:
+                continue
+
+            optimal_ph = thresholds[0][0]
+            weighted_total += MetricService.ph_level_to_percent(optimal_ph, soil_type) * share
+            total_share += share
+
+        if total_share == 0:
+            return 0.0
+
+        return weighted_total / total_share
+
+    @staticmethod
+    def target_nitrogen(crop: Crop, soil_types: dict[str, float] | None) -> float | None:
+        """
+        Calculate the soil-weighted target nitrogen (kg/ha) for a crop, ignoring
+        unknown soil type keys. Falls back to the crop's 'nitrogen_per_kg_ha'
+        when the crop has no Precision Farming targets, or none of the given
+        soil types are recognised.
+        :param crop: the crop to get the target nitrogen for.
+        :param soil_types: the farmland's soil type percentage distribution.
+        :return: (float) the weighted target nitrogen, or None if neither is available.
+        """
+        if not crop.nitrogen_targets:
+            return crop.nitrogen_per_kg_ha
+
+        weighted_total, total_share = MetricService._weighted_sum(crop.nitrogen_targets, soil_types)
+
+        if total_share == 0:
+            return crop.nitrogen_per_kg_ha
+
+        return weighted_total / total_share
+
+    @staticmethod
+    def soil_yield_potential(crop: Crop, soil_types: dict[str, float] | None) -> float:
+        """
+        Calculate the soil-weighted yield potential multiplier for a crop,
+        ignoring unknown soil type keys. Falls back to 1.0 when the crop has
+        no Precision Farming yield potentials, or none of the given soil
+        types are recognised.
+        :param crop: the crop to get the yield potential for.
+        :param soil_types: the farmland's soil type percentage distribution.
+        :return: (float) the weighted yield potential multiplier.
+        """
+        if not crop.yield_potential:
+            return 1.0
+
+        weighted_total, total_share = MetricService._weighted_sum(crop.yield_potential, soil_types)
+
+        if total_share == 0:
+            return 1.0
+
+        return weighted_total / total_share
+
+    @staticmethod
+    def target_ph(soil_types: dict[str, float] | None) -> float | None:
+        """
+        Calculate the soil-weighted optimal pH level, ignoring unknown soil
+        type keys.
+        :param soil_types: the farmland's soil type percentage distribution.
+        :return: (float) the weighted optimal pH, or None if no known soil types.
+        """
+        if not soil_types:
+            return None
+
+        weighted_total = 0.0
+        total_share = 0.0
+
+        for soil_type_key, share in soil_types.items():
+            if share <= 0:
+                continue
+
+            try:
+                soil_type = SoilTypes(soil_type_key)
+            except ValueError:
+                continue
+
+            thresholds = get_soil_type_expected_ph(soil_type)
+            if not thresholds:
+                continue
+
+            weighted_total += thresholds[0][0] * share
+            total_share += share
+
+        if total_share == 0:
+            return None
+
+        return weighted_total / total_share
+
+    @staticmethod
+    def _weighted_sum(
+        values_by_soil: dict[str, float], soil_types: dict[str, float] | None
+    ) -> tuple[float, float]:
+        """
+        Sum values keyed by soil type, weighted by each soil type's share,
+        ignoring soil types not present in 'values_by_soil'.
+        :param values_by_soil: a value (e.g. a target or potential) per soil type.
+        :param soil_types: the farmland's soil type percentage distribution.
+        :return: (tuple) the weighted total and the total share it was weighted over.
+        """
+        weighted_total = 0.0
+        total_share = 0.0
+
+        for soil_type_key, share in (soil_types or {}).items():
+            if share <= 0 or soil_type_key not in values_by_soil:
+                continue
+
+            weighted_total += values_by_soil[soil_type_key] * share
+            total_share += share
+
+        return weighted_total, total_share

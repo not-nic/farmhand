@@ -8,6 +8,8 @@ from .farm_repository import FarmRepository
 from .farmland_repository import FarmlandRepository
 from .season_farmland_repository import SeasonFarmlandRepository
 from .season_repository import SeasonRepository
+from .task_board_repository import TaskBoardRepository
+from .task_column_repository import TaskColumnRepository
 from .task_repository import TaskRepository
 from .user_repository import UserRepository
 
@@ -18,6 +20,8 @@ __all__ = [
     "FarmRepository",
     "CropRepository",
     "TaskRepository",
+    "TaskBoardRepository",
+    "TaskColumnRepository",
     "SeasonRepository",
     "SeasonFarmlandRepository",
 ]

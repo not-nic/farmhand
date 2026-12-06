@@ -48,9 +48,11 @@ class TestMetricService:
         self, db, precision_farming_farmland, valid_crop
     ):
         """
-        Test that yield can be calculated on a precision farming farmland and
-        return the expected results by getting the yield_improvement_score
-        from the farmland fixture.
+        Test that yield can be calculated on a precision farming farmland,
+        assuming the correct nitrogen/pH rate is always applied: the base
+        increases (12460) are scaled by the soil's yield potential (1.0 for
+        100% sandy_loam) and the full pH bonus for sandy_loam's own optimal
+        pH (15%) is added: 12460 * 1.0 + 8900 * 0.15 = 13795.
         :param precision_farming_farmland: farmland fixture
         :param valid_crop: valid crop fixture.
         """
@@ -58,11 +60,32 @@ class TestMetricService:
         metrics_service = MetricService(db)
         actual_yield = await metrics_service.calculate_yield(precision_farming_farmland, valid_crop)
 
-        # magic number for tests instead of calculating yield again
-        yield_improvement_value = 17800.0
+        yield_improvement_value = 13795.0
         expected_yield = float(precision_farming_farmland.size_ha) * yield_improvement_value
 
         assert actual_yield == expected_yield
+
+    async def test_calculate_yield_on_precision_farming_farmland_ignores_actual_readings(
+        self, db, precision_farming_farmland, valid_crop
+    ):
+        """
+        Test that a precision farming farmland's actual nitrogen_level/ph_level
+        readings no longer drive the yield estimate: the correct rate is
+        always assumed to be applied.
+        :param precision_farming_farmland: farmland fixture
+        :param valid_crop: valid crop fixture.
+        """
+        metrics_service = MetricService(db)
+        baseline_yield = await metrics_service.calculate_yield(
+            precision_farming_farmland, valid_crop
+        )
+
+        precision_farming_farmland.precision_state.nitrogen_level = 9999
+        precision_farming_farmland.precision_state.ph_level = 0.1
+
+        actual_yield = await metrics_service.calculate_yield(precision_farming_farmland, valid_crop)
+
+        assert actual_yield == baseline_yield
 
     async def test_calculate_yield_on_precision_farming_farmland_with_edge_case_crop(
         self, db, precision_farming_farmland, edge_case_crop
@@ -81,56 +104,6 @@ class TestMetricService:
 
         assert actual_yield == 0
 
-    async def test_calculate_yield_on_precision_farming_farmland_with_excess_nitrogen(
-        self, db, precision_farming_farmland, valid_crop
-    ):
-        """
-        Test that yield can be calculated on a precision farming farmland and
-        return the correct yield for excess nitrogen
-        from the farmland fixture.
-        :param precision_farming_farmland: farmland fixture
-        :param valid_crop: valid crop fixture
-        """
-        precision_farming_farmland.precision_state.nitrogen_level = 250
-        metrics_service = MetricService(db)
-        actual_yield = await metrics_service.calculate_yield(precision_farming_farmland, valid_crop)
-
-        # magic number for tests instead of calculating yield again
-        yield_improvement_value = 16999.0
-        expected_yield = float(precision_farming_farmland.size_ha) * yield_improvement_value
-
-        assert actual_yield == expected_yield
-
-    @pytest.mark.parametrize(
-        "ph_level, expected_yield",
-        [
-            (9.0, 16465.0),
-            (0.0, 16465.0),
-        ],
-    )
-    async def test_calculate_yield_on_precision_farming_farmland_with_different_ph_levels(
-        self, db, precision_farming_farmland, valid_crop, ph_level: float, expected_yield: float
-    ):
-        """
-        Test that yield can be calculated on a precision farming farmland and
-        return the correct yield for various pH levels (both excess and reduced).
-        :param precision_farming_farmland: farmland fixture
-        :param valid_crop: valid crop fixture
-        :param ph_level: pH level to test with
-        :param expected_yield: the expected yield for the given pH level
-        """
-
-        precision_farming_farmland.precision_state.ph_level = ph_level
-        metrics_service = MetricService(db)
-        actual_yield = await metrics_service.calculate_yield(precision_farming_farmland, valid_crop)
-
-        yield_improvement_value = 16465.0
-        expected_yield_calculated = (
-            float(precision_farming_farmland.size_ha) * yield_improvement_value
-        )
-
-        assert actual_yield == expected_yield_calculated
-
     @pytest.mark.parametrize(
         "difficulty, expected_multiplier",
         [
@@ -139,11 +112,11 @@ class TestMetricService:
             (Difficulty.HARD, Difficulty.HARD.multiplier),
         ],
     )
-    async def test_estimate_profit_with_difficulties(
+    async def test_estimate_harvest_value_with_difficulties(
         self, db, farm, base_game_farmland, valid_crop, difficulty, expected_multiplier
     ):
         """
-        Test estimating the profit for a farmland with farm difficulty levels.
+        Test estimating the harvest value for a farmland with farm difficulty levels.
         :param farm: the farm object
         :param base_game_farmland: base game farmland fixture.
         :param valid_crop: valid crop fixture.
@@ -155,13 +128,13 @@ class TestMetricService:
 
         metrics_service = MetricService(db)
         farmland_yield = await metrics_service.calculate_yield(base_game_farmland, valid_crop)
-        actual_profit = await metrics_service.estimate_profit(
+        actual_value = await metrics_service.estimate_harvest_value(
             base_game_farmland, farmland_yield, valid_crop
         )
 
-        expected_profit = (farmland_yield * valid_crop.price) * expected_multiplier
+        expected_value = (farmland_yield * valid_crop.price) * expected_multiplier
 
-        assert actual_profit == expected_profit
+        assert actual_value == expected_value
 
     async def test_calculate_seed_usage(self, db, base_game_farmland, valid_crop):
         """
@@ -209,7 +182,7 @@ class TestMetricService:
 
         assert result == expected_result
 
-    async def test_calculate_base_game_fertilizer_usage(self, db, base_game_farmland):
+    async def test_calculate_base_game_fertilizer_usage(self, db, base_game_farmland, valid_crop):
         """
         Test calculating the fertilizer usage on a base game farmland,
         by calculating the size of the fixture's farmland against the
@@ -218,7 +191,7 @@ class TestMetricService:
         """
 
         metrics_service = MetricService(db)
-        result = await metrics_service.calculate_fertilizer_usage(base_game_farmland)
+        result = await metrics_service.calculate_fertilizer_usage(base_game_farmland, valid_crop)
         expected_result = calculate_fertilizer_usage_by_time(
             field_size=float(base_game_farmland.size_ha),
             fertilizer_type=FertilizerTypes.SOLID,
@@ -227,30 +200,37 @@ class TestMetricService:
         assert result == expected_result
 
     async def test_calculate_precision_farming_farmland_fertilizer_usage(
-        self, db, precision_farming_farmland
+        self, db, precision_farming_farmland, valid_crop
     ):
         """
         Test calculating the fertilizer usage on a precision farming farmland,
-        by calculating against the farmland's nitrogen level.
+        by calculating against the crop's soil-weighted target nitrogen (180
+        kg/ha for 100% sandy_loam), ignoring the farmland's actual nitrogen_level.
         :param precision_farming_farmland: the farmland fixture.
         """
 
         precision_farming_farmland.precision_state.nitrogen_level = 10
 
         metrics_service = MetricService(db)
-        result = await metrics_service.calculate_fertilizer_usage(precision_farming_farmland)
+        result = await metrics_service.calculate_fertilizer_usage(
+            precision_farming_farmland, valid_crop
+        )
 
+        target_nitrogen_kg_ha = MetricService.target_nitrogen(
+            valid_crop, precision_farming_farmland.soil_types
+        )
         expected_result = (
             calculate_fertilizer_kg(
-                rate=precision_farming_farmland.precision_state.nitrogen_level,
+                rate=target_nitrogen_kg_ha,
                 field_size=float(precision_farming_farmland.size_ha),
             )
             / FSData.SOLID_FERTILIZER_DENSITY.value
         )
 
+        assert target_nitrogen_kg_ha == 180.0
         assert result == expected_result
 
-    async def test_calculate_fertilizer_cost(self, db, base_game_farmland):
+    async def test_calculate_fertilizer_cost(self, db, base_game_farmland, valid_crop):
         """
         Test that when calculating the cost to fertilize a farmland
         it matches the calculation of 'fertilizer' * BASE_FERTILIZER PRICE (1.92)
@@ -258,7 +238,9 @@ class TestMetricService:
         """
 
         metrics_service = MetricService(db)
-        fertilizer = await metrics_service.calculate_fertilizer_usage(base_game_farmland)
+        fertilizer = await metrics_service.calculate_fertilizer_usage(
+            base_game_farmland, valid_crop
+        )
 
         result = metrics_service.calculate_fertilizer_cost(
             fertilizer_usage=fertilizer, fertilizer_type=FertilizerTypes.SOLID
@@ -328,3 +310,159 @@ class TestMetricService:
         )
 
         assert result == expected
+
+    async def test_build_estimates_for_precision_farming_includes_targets(
+        self, db, precision_farming_farmland, valid_crop
+    ):
+        """
+        Test that a precision farming farmland's estimates include the
+        soil-weighted target nitrogen and pH, and a yield using the soil's
+        yield potential.
+        """
+        metrics_service = MetricService(db)
+        estimates = await metrics_service.build_estimates(precision_farming_farmland, valid_crop)
+
+        assert estimates.target_nitrogen_kg_ha == 180.0
+        assert estimates.target_ph == 6.5
+        assert estimates.estimated_yield.potential_yield == (
+            float(precision_farming_farmland.size_ha) * 13795.0
+        )
+
+    async def test_build_estimates_for_base_game_has_no_targets(
+        self, db, base_game_farmland, valid_crop
+    ):
+        """
+        Test that a base game farmland's estimates have no target nitrogen/pH,
+        and its yield calculation is unaffected by the Precision Farming changes.
+        """
+        metrics_service = MetricService(db)
+        estimates = await metrics_service.build_estimates(base_game_farmland, valid_crop)
+
+        assert estimates.target_nitrogen_kg_ha is None
+        assert estimates.target_ph is None
+        assert estimates.estimated_yield.potential_yield == (
+            float(base_game_farmland.size_ha) * 17800.0
+        )
+
+    def test_estimate_harvest_income_subtracts_costs(self):
+        """
+        Test harvest income is the harvest value minus seed and fertilizer costs.
+        """
+        assert MetricService.estimate_harvest_income(10000.0, 1500.25, 2499.75) == 6000.0
+
+    async def test_build_estimates_includes_harvest_income(
+        self, db, base_game_farmland, valid_crop
+    ):
+        """
+        Test the estimates' harvest income matches the harvest value less seed and fertilizer costs.
+        """
+        estimates = await MetricService(db).build_estimates(base_game_farmland, valid_crop)
+
+        assert estimates.estimated_harvest_income == round(
+            estimates.estimated_yield.harvest_value
+            - estimates.estimated_seed_usage.seed_costs
+            - estimates.estimated_fertilizer_usage.fertilizer_costs,
+            3,
+        )
+
+
+class SimpleCrop:
+    """A minimal stand-in for a Crop, for testing the weighted target helpers."""
+
+    def __init__(
+        self,
+        nitrogen_targets: dict[str, float] | None = None,
+        yield_potential: dict[str, float] | None = None,
+        nitrogen_per_kg_ha: int | None = None,
+    ):
+        self.nitrogen_targets = nitrogen_targets
+        self.yield_potential = yield_potential
+        self.nitrogen_per_kg_ha = nitrogen_per_kg_ha
+
+
+class TestMetricServiceWeightedTargets:
+    """Unit tests for the soil-weighted target_nitrogen/target_ph/soil_yield_potential helpers."""
+
+    def test_target_nitrogen_with_a_single_soil(self):
+        """Test target_nitrogen with a single, fully-weighted soil type."""
+        crop = SimpleCrop(nitrogen_targets={"loam": 200.0}, nitrogen_per_kg_ha=150)
+        assert MetricService.target_nitrogen(crop, {"loam": 100.0}) == 200.0
+
+    def test_target_nitrogen_with_a_mixed_soil_split(self):
+        """
+        Test target_nitrogen against a hand calculation:
+        (200 * 60 + 180 * 40) / 100 = 192.0
+        """
+        crop = SimpleCrop(nitrogen_targets={"loam": 200.0, "sandy_loam": 180.0})
+        result = MetricService.target_nitrogen(crop, {"loam": 60.0, "sandy_loam": 40.0})
+        assert result == 192.0
+
+    def test_target_nitrogen_falls_back_when_soil_types_is_empty(self):
+        """Test target_nitrogen falls back to 'nitrogen_per_kg_ha' with no soil data."""
+        crop = SimpleCrop(nitrogen_targets={"loam": 200.0}, nitrogen_per_kg_ha=150)
+        assert MetricService.target_nitrogen(crop, {}) == 150
+        assert MetricService.target_nitrogen(crop, None) == 150
+
+    def test_target_nitrogen_falls_back_when_crop_has_no_targets(self):
+        """Test target_nitrogen falls back when the crop has no Precision Farming data."""
+        crop = SimpleCrop(nitrogen_targets=None, nitrogen_per_kg_ha=150)
+        assert MetricService.target_nitrogen(crop, {"loam": 100.0}) == 150
+
+    def test_target_nitrogen_ignores_unknown_soil_keys(self):
+        """Test target_nitrogen ignores soil type keys the crop has no target for."""
+        crop = SimpleCrop(nitrogen_targets={"loam": 200.0})
+        result = MetricService.target_nitrogen(crop, {"loam": 50.0, "not-a-soil": 50.0})
+        assert result == 200.0
+
+    def test_soil_yield_potential_with_a_single_soil(self):
+        """Test soil_yield_potential with a single, fully-weighted soil type."""
+        crop = SimpleCrop(yield_potential={"loam": 1.25})
+        assert MetricService.soil_yield_potential(crop, {"loam": 100.0}) == 1.25
+
+    def test_soil_yield_potential_with_a_mixed_soil_split(self):
+        """
+        Test soil_yield_potential against a hand calculation:
+        (1.25 * 60 + 1.0 * 40) / 100 = 1.15
+        """
+        crop = SimpleCrop(yield_potential={"loam": 1.25, "sandy_loam": 1.0})
+        result = MetricService.soil_yield_potential(crop, {"loam": 60.0, "sandy_loam": 40.0})
+        assert result == 1.15
+
+    def test_soil_yield_potential_falls_back_when_soil_types_is_empty(self):
+        """Test soil_yield_potential falls back to 1.0 with no soil data."""
+        crop = SimpleCrop(yield_potential={"loam": 1.25})
+        assert MetricService.soil_yield_potential(crop, {}) == 1.0
+        assert MetricService.soil_yield_potential(crop, None) == 1.0
+
+    def test_soil_yield_potential_falls_back_when_crop_has_no_potentials(self):
+        """Test soil_yield_potential falls back when the crop has no Precision Farming data."""
+        crop = SimpleCrop(yield_potential=None)
+        assert MetricService.soil_yield_potential(crop, {"loam": 100.0}) == 1.0
+
+    def test_soil_yield_potential_ignores_unknown_soil_keys(self):
+        """Test soil_yield_potential ignores soil type keys the crop has no potential for."""
+        crop = SimpleCrop(yield_potential={"loam": 1.25})
+        result = MetricService.soil_yield_potential(crop, {"loam": 50.0, "not-a-soil": 50.0})
+        assert result == 1.25
+
+    def test_target_ph_with_a_single_soil(self):
+        """Test target_ph with a single, fully-weighted soil type."""
+        assert MetricService.target_ph({"loam": 100.0}) == 6.75
+
+    def test_target_ph_with_a_mixed_soil_split(self):
+        """
+        Test target_ph against a hand calculation:
+        (6.75 * 60 + 6.5 * 40) / 100 = 6.65
+        """
+        result = MetricService.target_ph({"loam": 60.0, "sandy_loam": 40.0})
+        assert result == 6.65
+
+    @pytest.mark.parametrize("soil_types", [{}, None])
+    def test_target_ph_falls_back_to_none_when_soil_types_is_empty(self, soil_types):
+        """Test target_ph returns None with no soil data."""
+        assert MetricService.target_ph(soil_types) is None
+
+    def test_target_ph_ignores_unknown_soil_keys(self):
+        """Test target_ph ignores unrecognised soil type keys."""
+        result = MetricService.target_ph({"loam": 50.0, "not-a-real-soil-type": 50.0})
+        assert result == 6.75

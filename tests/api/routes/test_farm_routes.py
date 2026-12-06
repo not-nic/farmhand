@@ -13,6 +13,7 @@ from src.api.core.repositories import (
     FarmRepository,
     SeasonFarmlandRepository,
     SeasonRepository,
+    TaskBoardRepository,
 )
 from src.api.exceptions.farmhand_data_api_exceptions import ServiceUnavailableError
 from src.config import settings
@@ -200,6 +201,19 @@ class TestFarmRoutes:
             farmland["number"] for farmland in mock_response["farmlands"] if farmland["default"]
         }
         assert {card.farmland.number for card in cards} == expected_owned_numbers
+
+    def test_create_farm_has_no_boards(self, client, session, mock_map_response, db):
+        """
+        Test that a newly created farm has no boards: board templates/layouts
+        live in the frontend, not the backend.
+        """
+        payload = {"map_id": 123456}
+
+        result = client.post(self.url, json=payload)
+        assert result.status_code == status.HTTP_201_CREATED
+
+        farm_id = UUID(result.json()["id"])
+        assert TaskBoardRepository(db).get_all_for_farm(farm_id) == []
 
     def test_create_farm_with_custom_name_and_description(
         self, client, session, mock_map_response, farm_repository

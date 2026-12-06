@@ -36,20 +36,14 @@ class SeasonStatus(StrEnum):
     COMPLETED = "completed"
 
 
-class SeasonFarmlandStage(StrEnum):
+class TaskBoardKind(StrEnum):
     """
-    Stage of a SeasonFarmland 'card' on the season board. Any stage can be
-    skipped, they aren't strictly enforced to always follow in this order.
+    Kind of a TaskBoard: 'general' for free-form tasks, 'fieldwork' for
+    tracking a farmland's work progress through its columns.
     """
 
-    NOT_STARTED = "not_started"
-    COVER_CROP = "cover_crop"
-    SLURRY_MANURE = "slurry_manure"
-    CULTIVATED = "cultivated"
-    SOWN = "sown"
-    FERTILISED = "fertilised"
-    SPRAYED = "sprayed"
-    HARVESTED = "harvested"
+    GENERAL = "general"
+    FIELDWORK = "fieldwork"
 
 
 class FertilizerStates(StrEnum):

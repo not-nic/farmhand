@@ -43,6 +43,8 @@ class TestCropRoutes:
         assert result.status_code == status.HTTP_200_OK
         assert result.json()["type"] == "Wheat"
         assert result.json()["yield_per_ha"] == 8900
+        assert result.json()["nitrogen_targets"]["loam"] == 200
+        assert result.json()["yield_potential"]["loam"] == 1.25
 
     def test_get_crop_by_type_that_does_not_exist_returns_404(
         self, client, session, mock_crop_data

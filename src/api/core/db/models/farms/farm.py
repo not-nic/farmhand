@@ -9,7 +9,7 @@ from src.api.constants import Difficulty, FarmTypes
 from src.api.core.db.models._model_base import SqlAlchemyBase
 
 if TYPE_CHECKING:
-    from src.api.core.db.models import Farmland, Season, Task, User
+    from src.api.core.db.models import Farmland, Season, Task, TaskBoard, User
 
 
 class Farm(SqlAlchemyBase):
@@ -70,6 +70,10 @@ class Farm(SqlAlchemyBase):
 
     seasons: Mapped[list[Season]] = relationship(
         "Season", back_populates="farm", cascade="all, delete-orphan"
+    )
+
+    boards: Mapped[list[TaskBoard]] = relationship(
+        "TaskBoard", back_populates="farm", cascade="all, delete-orphan"
     )
 
     def __repr__(self):

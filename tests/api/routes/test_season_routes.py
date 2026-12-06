@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import status
 
-from src.api.constants import SeasonFarmlandStage, SeasonStatus
+from src.api.constants import SeasonStatus
 from src.api.core.repositories import (
     CropRepository,
     FarmlandRepository,
@@ -112,7 +112,7 @@ class TestSeasonRoutes:
     def test_get_season_board(self, client, session, farms, active_season, season_cards):
         """
         Test that a season's board returns every card, with the farmland's
-        details, crop, stage and flags.
+        details, crop and flags.
         """
         result = client.get(self.season_url(farm_id=farms[0].id, number=active_season.number))
 
@@ -122,24 +122,7 @@ class TestSeasonRoutes:
 
         card_json = next(card for card in result.json()["cards"] if card["farmland_number"] == 1)
         assert card_json["crop"] is None
-        assert card_json["stage"] == "not_started"
         assert card_json["limed"] is False
-
-    def test_get_season_board_filtered_by_stage(
-        self, client, session, farms, active_season, season_cards, season_farmland_repository
-    ):
-        """
-        Test that the 'stage' query filters the board's cards.
-        """
-        card = season_cards[0]
-        season_farmland_repository.update(card, stage=SeasonFarmlandStage.SOWN)
-
-        result = client.get(
-            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}?stage=sown"
-        )
-        assert result.status_code == status.HTTP_200_OK
-        assert len(result.json()["cards"]) == 1
-        assert result.json()["cards"][0]["farmland_number"] == card.farmland.number
 
     def test_get_season_that_does_not_exist_returns_404(self, client, session, farms):
         """
@@ -195,7 +178,7 @@ class TestSeasonRoutes:
 
         assert result.status_code == status.HTTP_200_OK
         assert result.json()["farmland_number"] == card.farmland.number
-        assert result.json()["stage"] == "not_started"
+        assert result.json()["crop"] is None
 
     def test_get_season_farmland_card_that_does_not_exist_returns_404(
         self, client, session, farms, active_season
@@ -208,16 +191,15 @@ class TestSeasonRoutes:
         )
         assert result.status_code == status.HTTP_404_NOT_FOUND
 
-    def test_update_season_farmland_card_sets_crop_stage_and_flags(
+    def test_update_season_farmland_card_sets_crop_and_flags(
         self, client, session, farms, active_season, mock_crop_data
     ):
         """
-        Test updating a card's crop, cover crop, stage, flags and notes.
+        Test updating a card's crop, cover crop, flags and notes.
         """
         payload = {
             "crop": "Wheat",
             "cover_crop": "Clover",
-            "stage": "sown",
             "limed": True,
             "slurry": True,
             "notes": "Looking good.",
@@ -231,7 +213,6 @@ class TestSeasonRoutes:
         assert result.status_code == status.HTTP_200_OK
         assert result.json()["crop"] == "Wheat"
         assert result.json()["cover_crop"] == "Clover"
-        assert result.json()["stage"] == "sown"
         assert result.json()["limed"] is True
         assert result.json()["slurry"] is True
         assert result.json()["notes"] == "Looking good."
@@ -315,15 +296,14 @@ class TestSeasonRoutes:
         self, client, session, farms, active_season
     ):
         """
-        Test that setting a card's stage to 'harvested' sets 'harvested_at', and
-        moving it off 'harvested' clears it again.
+        Test that 'harvested_at' can be set and cleared directly, as a plain field.
         """
         url = f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1"
 
-        harvested_result = client.put(url, json={"stage": "harvested"})
+        harvested_result = client.put(url, json={"harvested_at": "2026-08-01T12:00:00"})
         assert harvested_result.json()["harvested_at"] is not None
 
-        unharvested_result = client.put(url, json={"stage": "sown"})
+        unharvested_result = client.put(url, json={"harvested_at": None})
         assert unharvested_result.json()["harvested_at"] is None
 
     def test_update_season_farmland_card_on_completed_season_returns_409(
@@ -364,11 +344,6 @@ class TestSeasonRoutes:
         assert metrics["farmed_area_ha"] == 15.0
         assert metrics["crop_split"] == [{"crop": "Wheat", "area_ha": 15.0, "percent": 100.0}]
 
-        assert metrics["stage_progress"]["not_started"] == 2
-        for stage in SeasonFarmlandStage:
-            if stage != SeasonFarmlandStage.NOT_STARTED:
-                assert metrics["stage_progress"][stage.value] == 0
-
         farmland_repository = FarmlandRepository(db)
         crop_repository = CropRepository(db)
         metric_service = MetricService(db)
@@ -385,4 +360,7 @@ class TestSeasonRoutes:
         )
         assert metrics["estimates"]["fertilizer_costs"] == (
             expected_estimates.estimated_fertilizer_usage.fertilizer_costs
+        )
+        assert metrics["estimates"]["harvest_income"] == (
+            expected_estimates.estimated_harvest_income
         )

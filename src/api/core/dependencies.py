@@ -16,6 +16,7 @@ from src.api.core.db.models import Task
 from src.api.core.db.models.farmlands import Farmland
 from src.api.core.db.models.farms import Farm
 from src.api.core.db.models.seasons import Season
+from src.api.core.db.models.tasks import TaskBoard, TaskColumn
 from src.api.core.db.models.users import User
 from src.api.core.logger import logger
 from src.api.core.repositories import UserRepository
@@ -23,6 +24,7 @@ from src.api.core.security import Security
 from src.api.services.farm_service import FarmService
 from src.api.services.farmland_service import FarmlandService
 from src.api.services.season_service import SeasonService
+from src.api.services.task_board_service import TaskBoardService
 from src.api.services.tasks_service import TaskService
 from src.config import settings
 
@@ -192,3 +194,65 @@ def get_task(
 
 
 TaskDep = Annotated[Task, Depends(get_task)]
+
+
+def get_board(
+    db: SessionDep,
+    current_farm: CurrentFarm,
+    board_id: UUID,
+) -> TaskBoard:
+    """
+    dependency to get a board by its ID or return a 404 / 403 if it doesn't
+    exist or doesn't belong to the current farm.
+    :param db: database session dependency.
+    :param current_farm: the farm requested with the board.
+    :param board_id: the id of the board to get.
+    """
+    board = TaskBoardService(db).get_board_by_id(board_id)
+
+    if not board:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"Board '{board_id}' not found."
+        )
+
+    if board.farm_id != current_farm.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Board '{board_id}' does not belong to this farm.",
+        )
+
+    return board
+
+
+CurrentBoard = Annotated[TaskBoard, Depends(get_board)]
+
+
+def get_column(
+    db: SessionDep,
+    current_board: CurrentBoard,
+    column_id: UUID,
+) -> TaskColumn:
+    """
+    dependency to get a column by its ID or return a 404 / 403 if it doesn't
+    exist or doesn't belong to the current board.
+    :param db: database session dependency.
+    :param current_board: the board requested with the column.
+    :param column_id: the id of the column to get.
+    """
+    column = TaskBoardService(db).get_column_by_id(column_id)
+
+    if not column:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"Column '{column_id}' not found."
+        )
+
+    if column.board_id != current_board.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Column '{column_id}' does not belong to this board.",
+        )
+
+    return column
+
+
+CurrentColumn = Annotated[TaskColumn, Depends(get_column)]
