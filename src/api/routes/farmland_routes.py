@@ -124,11 +124,13 @@ async def sell_farmland(
     status_code=status.HTTP_200_OK,
 )
 async def get_farmland_history(
-    db: SessionDep, farmland: CurrentFarmland
+    number: Annotated[int, Path(title="the number of the farmland to retrieve its history.")],
+    db: SessionDep,
+    farmland: CurrentFarmland
 ) -> list[FarmlandHistoryEntry]:
     """
     Get a farmland's crop history: its cards across every season, newest first.
-    :param db: database session dependency
+    :param db: Database session dependency
     :param farmland: the farmland to get history for
     :return: a list of history entries.
     """

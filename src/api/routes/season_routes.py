@@ -2,22 +2,23 @@
 API Routes for a farm's seasons and their cards.
 
 Routes:
-    - GET /farms/{id}/seasons: Get all seasons for a farm, ordered by number.
-    - POST /farms/{id}/seasons: Create the planned 'next year' season.
-    - GET /farms/{id}/seasons/{number}: Get a season and its board, with an optional
+- GET /farms/{id}/seasons: Get all seasons for a farm, ordered by number.
+- POST /farms/{id}/seasons: Create the planned 'next year' season.
+- GET /farms/{id}/seasons/{number}: Get a season and its board, with an optional
       'stage' filter.
-    - POST /farms/{id}/seasons/{number}/start: Start a planned season.
-    - GET /farms/{id}/seasons/{number}/farmlands/{farmland_number}: Get a single card.
-    - PUT /farms/{id}/seasons/{number}/farmlands/{farmland_number}: Update (or create) a card.
-    - GET /farms/{id}/seasons/{number}/metrics: Get a season's metrics.
+- POST /farms/{id}/seasons/{number}/start: Start a planned season.
+- GET /farms/{id}/seasons/{number}/farmlands/{farmland_number}: Get a single card.
+- PUT /farms/{id}/seasons/{number}/farmlands/{farmland_number}: Update (or create) a card.
+- GET /farms/{id}/seasons/{number}/metrics: Get a season's metrics.
 
 Dependencies:
-    - CurrentFarm: Fetches the Farm for the given farm_id.
-    - CurrentSeason: Fetches the Season for the given number.
-    - SessionDep: Database session object
+- CurrentFarm: Fetches the Farm for the given farm_id.
+- CurrentSeason: Fetches the Season for the given number.
+- SessionDep: Database session object
 """
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Path, status
 
 from src.api.constants import SeasonFarmlandStage
 from src.api.core.dependencies import CurrentFarm, CurrentSeason, SessionDep
@@ -73,10 +74,14 @@ async def create_planned_season(db: SessionDep, current_farm: CurrentFarm) -> Se
     status_code=status.HTTP_200_OK,
 )
 async def get_season_board(
-    db: SessionDep, season: CurrentSeason, stage: SeasonFarmlandStage | None = None
+    number: Annotated[int, Path(title="The number of the season to get")],
+    db: SessionDep,
+    season: CurrentSeason,
+    stage: SeasonFarmlandStage | None = None,
 ) -> SeasonBoardResponse:
     """
     Get a season and its board, i.e. every card, optionally filtered by stage.
+    :param number: the number of the season to get
     :param db: database session dependency
     :param season: the season to get the board for
     :param stage: optional stage filter.
@@ -88,10 +93,16 @@ async def get_season_board(
 
 
 @router.post("/{number}/start", status_code=status.HTTP_204_NO_CONTENT)
-async def start_season(db: SessionDep, current_farm: CurrentFarm, season: CurrentSeason) -> None:
+async def start_season(
+    number: Annotated[int, Path(title="The number of the season to start")],
+    db: SessionDep,
+    current_farm: CurrentFarm,
+    season: CurrentSeason,
+) -> None:
     """
     Start a planned season: completes the current active season (if any) and
     activates this one, creating cards for any owned farmland without one.
+    :param number: the number of the season to start
     :param db: database session dependency
     :param current_farm: the farm the season belongs to
     :param season: the (planned) season to start
@@ -110,10 +121,14 @@ async def start_season(db: SessionDep, current_farm: CurrentFarm, season: Curren
     status_code=status.HTTP_200_OK,
 )
 async def get_season_farmland_card(
-    db: SessionDep, season: CurrentSeason, farmland_number: int
+    number: Annotated[int, Path(title="The number of the season")],
+    db: SessionDep,
+    season: CurrentSeason,
+    farmland_number: int,
 ) -> SeasonFarmlandCardResponse:
     """
     Get a single card on a season's board by its farmland number.
+    :param number: the number of the season
     :param db: database session dependency
     :param season: the season the card belongs to
     :param farmland_number: the number of the farmland
@@ -133,6 +148,7 @@ async def get_season_farmland_card(
     status_code=status.HTTP_200_OK,
 )
 async def update_season_farmland_card(
+    number: Annotated[int, Path(title="The number of the season")],
     db: SessionDep,
     season: CurrentSeason,
     farmland_number: int,
@@ -141,6 +157,7 @@ async def update_season_farmland_card(
     """
     Update a season's card for a farmland, creating it first if the farmland
     is owned but doesn't have one yet.
+    :param number: the number of the season
     :param db: database session dependency
     :param season: the season the card belongs to
     :param farmland_number: the number of the farmland
@@ -163,10 +180,15 @@ async def update_season_farmland_card(
     response_model=SeasonMetricsResponse,
     status_code=status.HTTP_200_OK,
 )
-async def get_season_metrics(db: SessionDep, season: CurrentSeason) -> SeasonMetricsResponse:
+async def get_season_metrics(
+    number: Annotated[int, Path(title="The number of the season to get metrics for")],
+    db: SessionDep,
+    season: CurrentSeason,
+) -> SeasonMetricsResponse:
     """
     Get a season's metrics: total/farmed area, crop split, stage progress and
     estimate totals.
+    :param number: the number of the season to get metrics for
     :param db: database session dependency
     :param season: the season to get metrics for
     :return: (SeasonMetricsResponse) the season's metrics.

@@ -5,19 +5,21 @@ This module defines the API routes for interacting with farms in the service.
 Most routes in the API are extended from the farm e.g. Fields, Tasks, etc.
 
 Routes:
-    - POST /farms: Create a new farm.
-    - GET /farms: Get all farms belonging to a user
-    - GET /farms/{farm_id}: get a farm by its UUID.
-    - PATCH /farms/{farm_id}: update a farm.
-    - DELETE /farms/{farm_id} delete a farm.
-    - GET /farms/{farm_id}/metrics: get a farm's farm-wide metrics.
+- POST /farms: Create a new farm.
+- GET /farms: Get all farms belonging to a user
+- GET /farms/{farm_id}: get a farm by its UUID.
+- PATCH /farms/{farm_id}: update a farm.
+- DELETE /farms/{farm_id} delete a farm.
+- GET /farms/{farm_id}/metrics: get a farm's farm-wide metrics.
 
 Dependencies:
-    - CurrentUser: Fetches the current authenticated user.
-    - CurrentFarm: Fetches the Farm for the given farm_id.
+- CurrentUser: Fetches the current authenticated user.
+- CurrentFarm: Fetches the Farm for the given farm_id.
 """
+from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Path, status
 
 from src.api.core.dependencies import CurrentFarm, CurrentUser, SessionDep
 from src.api.core.schema.farms import (
@@ -93,9 +95,13 @@ async def get_farms(current_user: CurrentUser, db: SessionDep) -> FarmsResponse:
     response_model=FarmResponse,
     status_code=status.HTTP_200_OK,
 )
-async def get_farm_by_id(farm: CurrentFarm) -> FarmResponse:
+async def get_farm_by_id(
+    id: Annotated[UUID, Path(title="The ID of the farm to get")],
+    farm: CurrentFarm,
+) -> FarmResponse:
     """
     Get a farm by its ID for the current user.
+    :param id: The ID of the farm to get.
     :param farm: Dependency for the Current Farm.
     :return: (Farm) the farm object.
     """
@@ -104,12 +110,14 @@ async def get_farm_by_id(farm: CurrentFarm) -> FarmResponse:
 
 @router.patch("/{id}", status_code=status.HTTP_204_NO_CONTENT)
 async def update_farm(
+    id: Annotated[UUID, Path(title="The ID of the farm to update")],
     db: SessionDep,
     farm: CurrentFarm,
     farm_update: FarmUpdate,
 ) -> None:
     """
     Update a farm with a new name or description.
+    :param id: The ID of the farm to update.
     :param db: A database session.
     :param farm: Dependency for the Current Farm.
     :param farm_update: (Farm) update model.
@@ -123,9 +131,14 @@ async def update_farm(
 
 
 @router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_farm(db: SessionDep, farm: CurrentFarm) -> None:
+async def delete_farm(
+    id: Annotated[UUID, Path(title="The ID of the farm to delete")],
+    db: SessionDep,
+    farm: CurrentFarm,
+) -> None:
     """
     Delete a farm by its ID.
+    :param id: The ID of the farm to delete.
     :param db: database session dependency.
     :param farm: Farm dependency.
     :return: No Content
@@ -138,10 +151,15 @@ async def delete_farm(db: SessionDep, farm: CurrentFarm) -> None:
     response_model=FarmMetricsResponse,
     status_code=status.HTTP_200_OK,
 )
-async def get_farm_metrics(db: SessionDep, farm: CurrentFarm) -> FarmMetricsResponse:
+async def get_farm_metrics(
+    id: Annotated[UUID, Path(title="The ID of the farm to get metrics for")],
+    db: SessionDep,
+    farm: CurrentFarm,
+) -> FarmMetricsResponse:
     """
     Get a farm's farm-wide metrics: owned area/count, total and farmable
     farmland counts, and the current active season's number.
+    :param id: The ID of the farm to get metrics for
     :param db: database session dependency.
     :param farm: Dependency for the Current Farm.
     :return: (FarmMetricsResponse) the farm's metrics.
