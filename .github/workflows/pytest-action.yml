@@ -1,19 +1,25 @@
-name: "Run Pytest"
+name: "Run Pytest & SonarCloud"
 
 on:
+  push:
+    branches:
+      - main
   pull_request:
 
-env:
-  MINIMUM_COVERAGE: 80
-
 jobs:
-  pytest-coverage:
-    name: "Pytest Coverage"
+  pytest-sonarcloud:
+    name: "Pytest Coverage & SonarCloud Scan"
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
 
     steps:
       - name: "Checkout code"
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: "Set up uv"
         uses: astral-sh/setup-uv@v6
@@ -24,23 +30,10 @@ jobs:
         run: mkdir -p instance
 
       - name: "Run Pytest with coverage"
-        run: uv run pytest --cov src --cov-fail-under=${{ env.MINIMUM_COVERAGE }} -vv
+        run: uv run pytest --cov src --cov-report=xml -vv
 
-  pytest-tests:
-    name: "Pytest Tests"
-    runs-on: ubuntu-latest
+      - name: "SonarCloud Auth"
+        uses: SonarSource/sonarqube-auth-action@v1
 
-    steps:
-      - name: "Checkout code"
-        uses: actions/checkout@v4
-
-      - name: "Set up uv"
-        uses: astral-sh/setup-uv@v6
-        with:
-          python-version: "3.14"
-
-      - name: "Create database directory"
-        run: mkdir -p instance
-
-      - name: "Run Pytest"
-        run: uv run pytest tests -vv
+      - name: "SonarCloud Scan"
+        uses: SonarSource/sonarqube-scan-action@v8.5.1
