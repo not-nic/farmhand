@@ -15,6 +15,7 @@ Dependencies:
 - CurrentFarmland: Fetches the Farmland for the given number.
 - SessionDep: Database session object
 """
+
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, status
@@ -126,7 +127,7 @@ async def sell_farmland(
 async def get_farmland_history(
     number: Annotated[int, Path(title="the number of the farmland to retrieve its history.")],
     db: SessionDep,
-    farmland: CurrentFarmland
+    farmland: CurrentFarmland,
 ) -> list[FarmlandHistoryEntry]:
     """
     Get a farmland's crop history: its cards across every season, newest first.
