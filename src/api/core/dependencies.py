@@ -15,12 +15,14 @@ from src.api.core.db import get_db
 from src.api.core.db.models import Task
 from src.api.core.db.models.farmlands import Farmland
 from src.api.core.db.models.farms import Farm
+from src.api.core.db.models.seasons import Season
 from src.api.core.db.models.users import User
 from src.api.core.logger import logger
 from src.api.core.repositories import UserRepository
 from src.api.core.security import Security
 from src.api.services.farm_service import FarmService
 from src.api.services.farmland_service import FarmlandService
+from src.api.services.season_service import SeasonService
 from src.api.services.tasks_service import TaskService
 from src.config import settings
 
@@ -132,6 +134,28 @@ def get_farmland(
 
 
 CurrentFarmland = Annotated[Farmland, Depends(get_farmland)]
+
+
+def get_season(
+    db: SessionDep,
+    current_farm: CurrentFarm,
+    number: Annotated[int, Path(title="The number of the season to get")],
+) -> Season:
+    """
+    dependency to get the current season by its number or return
+    a 404 if it doesn't exist.
+    :param db: database dependency.
+    :param current_farm: the farm requested with the season.
+    :param number: the number of the season to get.
+    """
+    try:
+        season_service = SeasonService(db)
+        return season_service.get_season_by_number(farm_id=current_farm.id, number=number)
+    except LookupError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Season not found.")
+
+
+CurrentSeason = Annotated[Season, Depends(get_season)]
 
 
 def get_task(

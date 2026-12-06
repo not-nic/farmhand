@@ -38,7 +38,7 @@ async def get_user_info(current_user: CurrentUser) -> dict:
     }
 
 
-@router.post("/", status_code=status.HTTP_201_CREATED)
+@router.post("", status_code=status.HTTP_201_CREATED)
 async def create_user(user_create: UserCreate, db: SessionDep) -> dict:
     """
     Create a new user in the service

@@ -7,7 +7,8 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import status
 
-from src.api.core.repositories import FarmRepository
+from src.api.constants import SeasonFarmlandStage, SeasonStatus
+from src.api.core.repositories import FarmRepository, SeasonFarmlandRepository, SeasonRepository
 from src.api.services.farmland_service import FarmlandService
 from src.config import settings
 from tests.conftest import UNIT_TESTING_USER
@@ -28,6 +29,24 @@ class TestFarmlandRoutes:
         :return: farm repository instance.
         """
         return FarmRepository(db)
+
+    @pytest.fixture
+    def season_repository(self, db):
+        """
+        Season Repository Instance fixture.
+        :param db: database session fixture.
+        :return: season repository instance.
+        """
+        return SeasonRepository(db)
+
+    @pytest.fixture
+    def season_farmland_repository(self, db):
+        """
+        SeasonFarmland Repository Instance fixture.
+        :param db: database session fixture.
+        :return: season farmland repository instance.
+        """
+        return SeasonFarmlandRepository(db)
 
     def test_get_all_farmlands_for_a_base_game_farm(
         self, client, session, farms, base_game_farmlands
@@ -165,8 +184,8 @@ class TestFarmlandRoutes:
             "plowed": False,
             "rolled": False,
             "mulched": False,
-            "weeds": 4,
-            "fertilized": 0,
+            "weeds": "sprayed",
+            "fertilized": "none",
             "limed": False,
         }
 
@@ -180,7 +199,7 @@ class TestFarmlandRoutes:
             self.farmland_url(farm_id=farms[0].id, number=base_game_farmland.number)
         )
         assert get_result.json()["name"] == "Top Fields"
-        assert get_result.json()["fertilized"] == 0
+        assert get_result.json()["fertilized"] == "none"
         assert get_result.json()["limed"] is False
 
     def test_update_farmland_on_precision_farm(
@@ -194,7 +213,7 @@ class TestFarmlandRoutes:
         :param precision_farming_farmland: the precision farming farmland fixture
         """
         payload = {
-            "weeds": 4,
+            "weeds": "sprayed",
             "nitrogen_level": 123,
             "ph_level": 9.0,
         }
@@ -268,3 +287,146 @@ class TestFarmlandRoutes:
         )
         assert result.status_code == status.HTTP_409_CONFLICT
         assert result.json() == {"detail": f"Farmland {unowned.number} is not owned."}
+
+    def test_purchase_farmland_creates_cards_in_active_and_planned_seasons(
+        self,
+        client,
+        session,
+        farms,
+        base_game_farmlands,
+        active_season,
+        season_repository,
+        season_farmland_repository,
+    ):
+        """
+        Test that purchasing a farmland creates a card for it in the active
+        season, and in the planned season if one exists.
+        """
+        planned_season = season_repository.create(
+            farm_id=farms[0].id, number=2, status=SeasonStatus.PLANNED
+        )
+        unowned = next(farmland for farmland in base_game_farmlands if not farmland.owned)
+
+        result = client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=unowned.number)}/purchase"
+        )
+        assert result.status_code == status.HTTP_204_NO_CONTENT
+
+        active_card = season_farmland_repository.get_by_season_and_farmland(
+            active_season.id, unowned.id
+        )
+        planned_card = season_farmland_repository.get_by_season_and_farmland(
+            planned_season.id, unowned.id
+        )
+        assert active_card is not None
+        assert planned_card is not None
+
+    def test_purchase_farmland_does_not_duplicate_an_existing_card(
+        self,
+        client,
+        session,
+        farms,
+        base_game_farmlands,
+        active_season,
+        season_farmland_repository,
+    ):
+        """
+        Test that purchasing a farmland that already has a card in the active
+        season (e.g. re-purchased after being sold) doesn't create a duplicate.
+        """
+        unowned = next(farmland for farmland in base_game_farmlands if not farmland.owned)
+        existing_card = season_farmland_repository.create(
+            season_id=active_season.id, farmland_id=unowned.id, notes="kept from before"
+        )
+
+        result = client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=unowned.number)}/purchase"
+        )
+        assert result.status_code == status.HTTP_204_NO_CONTENT
+
+        card = season_farmland_repository.get_by_season_and_farmland(active_season.id, unowned.id)
+        assert card.id == existing_card.id
+        assert card.notes == "kept from before"
+
+    def test_sell_farmland_deletes_not_started_cards_but_keeps_history(
+        self,
+        client,
+        session,
+        farms,
+        base_game_farmland,
+        active_season,
+        season_repository,
+        season_farmland_repository,
+    ):
+        """
+        Test that selling a farmland deletes its 'not_started' cards in the
+        active and planned seasons, but keeps cards with any progress (history).
+        """
+        planned_season = season_repository.create(
+            farm_id=farms[0].id, number=2, status=SeasonStatus.PLANNED
+        )
+        planned_card = season_farmland_repository.create(
+            season_id=planned_season.id, farmland_id=base_game_farmland.id
+        )
+        planned_card_id = planned_card.id
+
+        active_card = season_farmland_repository.get_by_season_and_farmland(
+            active_season.id, base_game_farmland.id
+        )
+        season_farmland_repository.update(active_card, stage=SeasonFarmlandStage.SOWN)
+        active_card_id = active_card.id
+
+        result = client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=base_game_farmland.number)}/sell"
+        )
+        assert result.status_code == status.HTTP_204_NO_CONTENT
+
+        remaining_active_card_ids = {
+            card.id for card in season_farmland_repository.get_all_for_season(active_season.id)
+        }
+        remaining_planned_card_ids = {
+            card.id for card in season_farmland_repository.get_all_for_season(planned_season.id)
+        }
+
+        # the active card had progress, so it's kept as history.
+        assert active_card_id in remaining_active_card_ids
+        # the planned card was still 'not_started', so it's deleted.
+        assert planned_card_id not in remaining_planned_card_ids
+
+    def test_get_farmland_history(
+        self, client, session, farms, base_game_farmland, active_season, mock_crop_data
+    ):
+        """
+        Test that a farmland's crop history returns its cards across seasons,
+        newest first.
+        """
+        season_update_url = (
+            f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons/{active_season.number}"
+            f"/farmlands/{base_game_farmland.number}"
+        )
+        client.put(season_update_url, json={"crop": "Wheat", "stage": "sown"})
+
+        result = client.get(
+            f"{self.farmland_url(farm_id=farms[0].id, number=base_game_farmland.number)}/history"
+        )
+
+        assert result.status_code == status.HTTP_200_OK
+        assert len(result.json()) == 1
+        assert result.json()[0]["season_number"] == active_season.number
+        assert result.json()[0]["crop"] == "Wheat"
+        assert result.json()[0]["stage"] == "sown"
+
+    def test_get_farmland_history_for_a_farmland_with_no_cards_returns_empty_list(
+        self, client, session, farms, base_game_farmlands
+    ):
+        """
+        Test that a farmland with no season cards returns an empty history list.
+        """
+        unowned = next(farmland for farmland in base_game_farmlands if not farmland.owned)
+
+        result = client.get(
+            f"{self.farmland_url(farm_id=farms[0].id, number=unowned.number)}/history"
+        )
+
+        assert result.status_code == status.HTTP_200_OK
+        assert result.json() == []

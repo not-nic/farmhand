@@ -1,8 +1,5 @@
 """
-API Routes for interacting with a farm's farmlands.
-
-This module defines the API routes for viewing and managing the farmlands
-snapshotted onto a farm when it was created.
+API Routes for a farm's farmlands.
 
 Routes:
 - GET /farms/{id}/farmlands: Get all farmlands for a farm, with optional 'owned' and
@@ -24,12 +21,13 @@ from fastapi import APIRouter, HTTPException, Path, status
 
 from src.api.core.dependencies import CurrentFarm, CurrentFarmland, SessionDep
 from src.api.core.schema.farmlands import FarmlandUpdate
+from src.api.core.schema.seasons import FarmlandHistoryEntry
 from src.api.services.farmland_service import FarmlandService
 
 router = APIRouter(prefix="/farms/{id}/farmlands", tags=["Farmlands"])
 
 
-@router.get("/", response_model=None, status_code=status.HTTP_200_OK)
+@router.get("", response_model=None, status_code=status.HTTP_200_OK)
 async def get_farmlands(
     db: SessionDep,
     current_farm: CurrentFarm,
@@ -118,3 +116,23 @@ async def sell_farmland(
         farmland_service.sell_farmland(farmland)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+
+
+@router.get(
+    "/{number}/history",
+    response_model=list[FarmlandHistoryEntry],
+    status_code=status.HTTP_200_OK,
+)
+async def get_farmland_history(
+    number: Annotated[int, Path(title="the number of the farmland to retrieve its history.")],
+    db: SessionDep,
+    farmland: CurrentFarmland
+) -> list[FarmlandHistoryEntry]:
+    """
+    Get a farmland's crop history: its cards across every season, newest first.
+    :param db: Database session dependency
+    :param farmland: the farmland to get history for
+    :return: a list of history entries.
+    """
+    farmland_service = FarmlandService(db)
+    return farmland_service.get_history(farmland)

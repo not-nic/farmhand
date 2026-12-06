@@ -5,12 +5,11 @@ This module contains routes for interacting with the Task API for managing notes
 from a users Farm.
 
 Routes:
-    - GET /tasks: Get all tasks.
+    - GET /tasks: Get all tasks, with optional 'filter_by', 'farmland_id' and 'season_id' filters.
     - POST /tasks: Create a new task.
     - GET /tasks/{task_id}: Get a task by its ID.
     - DELETE /tasks/{task_id}: Delete a task.
-    - PUT /tasks/{task_id}: Update a task.
-    - PUT /tasks/{task_id}/completed: Update a task completed status.
+    - PATCH /tasks/{task_id}: Update a task.
 
 Dependencies:
     - CurrentFarm: Fetches the Field for the given field_id.
@@ -18,10 +17,16 @@ Dependencies:
     - SessionDep: Database session object
 """
 
+from uuid import UUID
+
 from fastapi import APIRouter, HTTPException, status
 
 from src.api.core.dependencies import CurrentFarm, SessionDep, TaskDep
 from src.api.core.schema.tasks.tasks import TaskRequest, TaskResponse, TasksResponse, TaskUpdate
+from src.api.exceptions.task_exceptions import (
+    TaskReferenceMismatchError,
+    TaskReferenceNotFoundError,
+)
 from src.api.services.tasks_service import TaskService
 
 router = APIRouter(prefix="/farms/{id}/tasks", tags=["Tasks"])
@@ -29,18 +34,26 @@ router = APIRouter(prefix="/farms/{id}/tasks", tags=["Tasks"])
 
 @router.get("", status_code=status.HTTP_200_OK)
 async def get_tasks(
-    db: SessionDep, current_farm: CurrentFarm, filter_by: str | None = ""
+    db: SessionDep,
+    current_farm: CurrentFarm,
+    filter_by: str | None = "",
+    farmland_id: UUID | None = None,
+    season_id: UUID | None = None,
 ) -> TasksResponse:
     """
     Return a list of all tasks associated with a farm.
     :param db: database session dependency
     :param current_farm: The current farm to get tasks for
     :param filter_by: filter by 'incomplete' and 'complete' tasks.
+    :param farmland_id: filter to only tasks linked to this farmland.
+    :param season_id: filter to only tasks linked to this season.
     :return: (TasksResponse) pydantic model.
     """
 
     task_service = TaskService(db)
-    tasks = task_service.get_tasks(farm=current_farm, filter_by=filter_by)
+    tasks = task_service.get_tasks(
+        farm=current_farm, filter_by=filter_by, farmland_id=farmland_id, season_id=season_id
+    )
 
     task_responses = [TaskResponse.model_validate(task) for task in tasks]
     return TasksResponse(tasks=task_responses, count=len(task_responses))
@@ -54,12 +67,18 @@ async def create_task(db: SessionDep, current_farm: CurrentFarm, task: TaskReque
     :param current_farm: the current farm to create a task on.
     :param task: the TaskRequest object containing the status and content.
     :return: a new completed task.
+    :raises: HTTPException 404 if farmland_id/season_id don't exist, 422 if they
+    belong to a different farm, 400 for other validation errors.
     """
+    task_service = TaskService(db)
     try:
-        task_service = TaskService(db)
         return TaskResponse(
             **task_service.create_task(**task.model_dump(), farm_id=current_farm.id).to_dict()
         )
+    except TaskReferenceNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except TaskReferenceMismatchError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
@@ -83,11 +102,17 @@ async def update_task(db: SessionDep, task: TaskDep, task_update: TaskUpdate) ->
     :param task: (Task) The task Dependency.
     :param task_update: Task update request model.
     :return: 204 No content message.
+    :raises: HTTPException 404 if farmland_id/season_id don't exist, 422 if they
+    belong to a different farm, 400 for other validation errors.
     """
     task_service = TaskService(db)
 
     try:
         task_service.update_task(task, **task_update.model_dump(exclude_none=True))
+    except TaskReferenceNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except TaskReferenceMismatchError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 

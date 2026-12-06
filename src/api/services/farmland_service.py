@@ -6,10 +6,16 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from src.api.constants import SeasonFarmlandStage
 from src.api.core.db.models.farmlands import Farmland
 from src.api.core.db.models.farms import Farm
+from src.api.core.db.models.seasons import Season
 from src.api.core.logger import logger
-from src.api.core.repositories import FarmlandRepository
+from src.api.core.repositories import (
+    FarmlandRepository,
+    SeasonFarmlandRepository,
+    SeasonRepository,
+)
 from src.api.core.schema.farmlands import (
     BaseGameFarmlandStateModel,
     FarmlandResponse,
@@ -17,6 +23,7 @@ from src.api.core.schema.farmlands import (
     FarmlandUpdate,
     PrecisionFarmlandStateModel,
 )
+from src.api.core.schema.seasons import FarmlandHistoryEntry
 
 
 class FarmlandService:
@@ -27,6 +34,8 @@ class FarmlandService:
     def __init__(self, db: Session):
         self.db = db
         self.farmland_repository = FarmlandRepository(self.db)
+        self.season_repository = SeasonRepository(self.db)
+        self.season_farmland_repository = SeasonFarmlandRepository(self.db)
 
     def get_farmland_by_number(self, number: int, farm_id: UUID) -> Farmland:
         """
@@ -103,7 +112,7 @@ class FarmlandService:
 
     def purchase_farmland(self, farmland: Farmland) -> None:
         """
-        Purchase a farmland, marking it as owned.
+        Purchase a farmland and add it to the active and planned seasons.
         :param farmland: the farmland to purchase.
         :raises: ValueError if the farmland is already owned.
         """
@@ -112,10 +121,11 @@ class FarmlandService:
             raise ValueError(f"Farmland {farmland.number} is already owned.")
 
         self.farmland_repository.update(farmland, owned=True)
+        self._create_missing_cards(farmland)
 
     def sell_farmland(self, farmland: Farmland) -> None:
         """
-        Sell a farmland, marking it as not owned.
+        Sell a farmland and remove its unstarted cards from the active and planned seasons.
         :param farmland: the farmland to sell.
         :raises: ValueError if the farmland is not owned.
         """
@@ -124,3 +134,63 @@ class FarmlandService:
             raise ValueError(f"Farmland {farmland.number} is not owned.")
 
         self.farmland_repository.update(farmland, owned=False)
+        self._delete_unstarted_cards(farmland)
+
+    def get_history(self, farmland: Farmland) -> list[FarmlandHistoryEntry]:
+        """
+        Get a farmland's crop history: its cards across every season, newest first.
+        :param farmland: the farmland to get history for.
+        :return: a list of history entries.
+        """
+        cards = self.season_farmland_repository.get_all_for_farmland(farmland.id)
+        cards = sorted(cards, key=lambda card: card.season.number, reverse=True)
+
+        return [
+            FarmlandHistoryEntry(
+                season_number=card.season.number,
+                season_status=card.season.status,
+                crop=card.crop.type if card.crop else None,
+                cover_crop=card.cover_crop,
+                stage=card.stage,
+                harvested_at=card.harvested_at,
+            )
+            for card in cards
+        ]
+
+    def _create_missing_cards(self, farmland: Farmland) -> None:
+        """
+        Create a card for a farmland in its farm's active season, and in its
+        planned season if one exists, unless a card already exists there.
+        :param farmland: the (now owned) farmland.
+        """
+        for season in self._active_and_planned_seasons(farmland.farm_id):
+            if (
+                self.season_farmland_repository.get_by_season_and_farmland(season.id, farmland.id)
+                is None
+            ):
+                self.season_farmland_repository.create(season_id=season.id, farmland_id=farmland.id)
+
+    def _delete_unstarted_cards(self, farmland: Farmland) -> None:
+        """
+        Delete a farmland's cards in its active and planned seasons, but only
+        the ones that are still 'not_started'.
+        :param farmland: the (now unowned) farmland.
+        """
+        for season in self._active_and_planned_seasons(farmland.farm_id):
+            card = self.season_farmland_repository.get_by_season_and_farmland(
+                season.id, farmland.id
+            )
+            if card is not None and card.stage == SeasonFarmlandStage.NOT_STARTED:
+                self.season_farmland_repository.delete(card)
+
+    def _active_and_planned_seasons(self, farm_id: UUID) -> list[Season]:
+        """
+        Get the farm's active and planned seasons, omitting whichever don't exist.
+        :param farm_id: the id of the farm.
+        :return: a list of 0, 1 or 2 seasons.
+        """
+        seasons = [
+            self.season_repository.get_active(farm_id),
+            self.season_repository.get_planned(farm_id),
+        ]
+        return [season for season in seasons if season is not None]

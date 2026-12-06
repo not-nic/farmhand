@@ -2,13 +2,20 @@
 Python module containing a farm service for class for creating and managing farms.
 """
 
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from src.api.constants import Difficulty, FarmTypes
+from src.api.constants import Difficulty, FarmTypes, SeasonStatus
 from src.api.core.db.models import Farm, User
-from src.api.core.repositories import FarmlandRepository, FarmRepository
+from src.api.core.repositories import (
+    FarmlandRepository,
+    FarmRepository,
+    SeasonFarmlandRepository,
+    SeasonRepository,
+)
+from src.api.core.schema.farms import FarmMetricsResponse
 from src.api.core.schema.maps.maps import MapFarmlandModel
 from src.api.services.data_service import DataApiService
 from src.api.utils import possessive
@@ -23,6 +30,8 @@ class FarmService:
         self.db = db
         self.farm_repository = FarmRepository(self.db)
         self.farmland_repository = FarmlandRepository(self.db)
+        self.season_repository = SeasonRepository(self.db)
+        self.season_farmland_repository = SeasonFarmlandRepository(self.db)
         self.data_service = DataApiService()
 
     async def create_farm(
@@ -35,10 +44,7 @@ class FarmService:
         description: str | None = None,
     ) -> Farm:
         """
-        Create a farm by importing a snapshot of a map from the data-api: the
-        farm's map details (size, assets, category) and every one of its
-        farmlands are copied in, with farmlands marked 'default' on the map
-        starting out owned. This all happens in a single transaction.
+        Create a farm, copying in its map's details and farmlands from the data-api.
         :param map_id: The id of the map from the ModHub
         :param farm_type: The type of farm to create (base, pf)
         :param difficulty: The economic difficulty of the Farm (Easy, Medium, Hard)
@@ -70,11 +76,21 @@ class FarmService:
         self.db.add(farm)
         self.db.flush()
 
-        self.farmland_repository.bulk_create_snapshot(
+        farmlands = self.farmland_repository.bulk_create_snapshot(
             farm_id=farm.id,
             farm_type=farm_type,
             farmlands=[self._map_farmland_to_snapshot(farmland) for farmland in map_obj.farmlands],
         )
+
+        season = self.season_repository.create(
+            farm_id=farm.id,
+            number=1,
+            status=SeasonStatus.ACTIVE,
+            started_at=datetime.now(),
+        )
+        owned_farmland_ids = [farmland.id for farmland in farmlands if farmland.owned]
+        if owned_farmland_ids:
+            self.season_farmland_repository.bulk_create_cards(season.id, owned_farmland_ids)
 
         self.db.refresh(farm)
         return farm
@@ -82,9 +98,7 @@ class FarmService:
     @staticmethod
     def _map_farmland_to_snapshot(farmland: MapFarmlandModel) -> dict:
         """
-        Convert a data-api MapFarmlandModel into the attribute dict used to
-        create a Farmland snapshot row. Farmlands marked 'default' on the map
-        start out owned.
+        Convert a data-api farmland into Farmland attributes.
         :param farmland: the farmland data returned by the data-api.
         :return: a dict of Farmland attributes.
         """
@@ -153,3 +167,21 @@ class FarmService:
         :return: A list of farms.
         """
         return current_user.farms
+
+    def get_metrics(self, farm: Farm) -> FarmMetricsResponse:
+        """
+        Get a farm's farm-wide metrics: owned area/count, total and farmable
+        farmland counts, and the current active season's number.
+        :param farm: the farm to get metrics for.
+        :return: (FarmMetricsResponse) the farm's metrics.
+        """
+        farmlands = self.farmland_repository.get_all_for_farm(farm.id)
+        owned_farmlands = [farmland for farmland in farmlands if farmland.owned]
+
+        return FarmMetricsResponse(
+            owned_area_ha=sum(float(farmland.size_ha or 0) for farmland in owned_farmlands),
+            owned_farmland_count=len(owned_farmlands),
+            total_farmland_count=len(farmlands),
+            farmable_farmland_count=sum(1 for farmland in farmlands if farmland.is_farmable),
+            active_season_number=farm.active_season.number if farm.active_season else None,
+        )

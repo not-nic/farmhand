@@ -35,10 +35,7 @@ class BaseGameFarmlandStateModel(BaseModel):
 
 class FarmlandResponse(BaseModel):
     """
-    Farmland Response model containing a farmland's static map snapshot
-    data (size, price, coordinates, soil/area composition) and its current
-    work state (plowed, rolled, mulched, weeds, fertilized/limed or
-    nitrogen/ph level, depending on the farm's type).
+    Farmland Response model with its map data and work state.
     """
 
     id: UUID

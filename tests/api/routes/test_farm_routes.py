@@ -7,8 +7,13 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import status
 
-from src.api.constants import FarmTypes
-from src.api.core.repositories import FarmlandRepository, FarmRepository
+from src.api.constants import FarmTypes, SeasonStatus
+from src.api.core.repositories import (
+    FarmlandRepository,
+    FarmRepository,
+    SeasonFarmlandRepository,
+    SeasonRepository,
+)
 from src.api.exceptions.farmhand_data_api_exceptions import ServiceUnavailableError
 from src.config import settings
 from tests.conftest import UNIT_TESTING_USER
@@ -35,6 +40,24 @@ class TestFarmRoutes:
         :return: Farmland repository instance.
         """
         return FarmlandRepository(db)
+
+    @pytest.fixture
+    def season_repository(self, db):
+        """
+        Season Repository Instance fixture.
+        :param db: Database session fixture.
+        :return: Season repository instance.
+        """
+        return SeasonRepository(db)
+
+    @pytest.fixture
+    def season_farmland_repository(self, db):
+        """
+        SeasonFarmland Repository Instance fixture.
+        :param db: Database session fixture.
+        :return: SeasonFarmland repository instance.
+        """
+        return SeasonFarmlandRepository(db)
 
     def test_get_multiple_farms(self, client, session, farms):
         """
@@ -113,6 +136,8 @@ class TestFarmRoutes:
         unit_test_user,
         farm_repository,
         farmland_repository,
+        season_repository,
+        season_farmland_repository,
     ):
         """
         Test creating a farm by a map_id imports a snapshot of the map (size, assets,
@@ -135,7 +160,7 @@ class TestFarmRoutes:
         assert expected_farm.map_name == "custom-map-1"
         assert expected_farm.map_id == 123456
         assert expected_farm.name == "custom-map-1 Farm"
-        assert expected_farm.difficulty == "MEDIUM"
+        assert expected_farm.difficulty == "medium"
         assert expected_farm.farm_type == "base"
         assert (
             expected_farm.description
@@ -164,6 +189,17 @@ class TestFarmRoutes:
             # a base game farm creates a base_game_state subrow for every farmland.
             assert farmland.base_game_state is not None
             assert farmland.precision_state is None
+
+        # Season 1 is created active, with cards only for starting/owned farmlands.
+        season = season_repository.get_by_number(expected_farm.id, 1)
+        assert season.status == SeasonStatus.ACTIVE
+        assert season.started_at is not None
+
+        cards = season_farmland_repository.get_all_for_season(season.id)
+        expected_owned_numbers = {
+            farmland["number"] for farmland in mock_response["farmlands"] if farmland["default"]
+        }
+        assert {card.farmland.number for card in cards} == expected_owned_numbers
 
     def test_create_farm_with_custom_name_and_description(
         self, client, session, mock_map_response, farm_repository
@@ -262,7 +298,7 @@ class TestFarmRoutes:
             owner_id=user_id,
         )
 
-        payload = {"name": "New farm name", "description": "new desc", "difficulty": "HARD"}
+        payload = {"name": "New farm name", "description": "new desc", "difficulty": "hard"}
 
         result = client.patch(f"{self.url}/{expected_farm.id}", json=payload)
         assert result.status_code == status.HTTP_204_NO_CONTENT
@@ -299,3 +335,33 @@ class TestFarmRoutes:
         result = client.post(self.url, json=payload)
         assert result.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
         assert result.json() == {"detail": "Unable to communicate with farmhand-data-api."}
+
+    def test_get_farm_metrics(self, client, session, farms, base_game_farmlands, active_season):
+        """Test a farm's farm-wide metrics against a hand calculation."""
+        result = client.get(f"{self.url}/{farms[0].id}/metrics")
+
+        assert result.status_code == status.HTTP_200_OK
+        metrics = result.json()
+
+        owned = [farmland for farmland in base_game_farmlands if farmland.owned]
+        assert metrics["owned_farmland_count"] == len(owned)
+        assert metrics["total_farmland_count"] == len(base_game_farmlands)
+        assert metrics["owned_area_ha"] == sum(float(farmland.size_ha) for farmland in owned)
+        assert metrics["farmable_farmland_count"] == sum(
+            1 for farmland in base_game_farmlands if farmland.is_farmable
+        )
+        assert metrics["active_season_number"] == active_season.number
+
+    def test_get_farm_metrics_for_a_different_users_farm(self, client, session, farm_repository):
+        """
+        Test that getting metrics for a farm owned by a different user returns a 403.
+        """
+        other_farm = farm_repository.create(
+            name="someone else's farm",
+            description="description",
+            map_name="map",
+            owner_id=uuid4(),
+        )
+
+        result = client.get(f"{self.url}/{other_farm.id}/metrics")
+        assert result.status_code == status.HTTP_403_FORBIDDEN

@@ -9,7 +9,7 @@ from src.api.constants import Difficulty, FarmTypes
 from src.api.core.db.models._model_base import SqlAlchemyBase
 
 if TYPE_CHECKING:
-    from src.api.core.db.models import Farmland, Task, User
+    from src.api.core.db.models import Farmland, Season, Task, User
 
 
 class Farm(SqlAlchemyBase):
@@ -68,5 +68,25 @@ class Farm(SqlAlchemyBase):
         "Task", back_populates="farm", cascade="all, delete-orphan"
     )
 
+    seasons: Mapped[list[Season]] = relationship(
+        "Season", back_populates="farm", cascade="all, delete-orphan"
+    )
+
     def __repr__(self):
         return f"<Farm: {self.name}, Map: {self.map_name}>"
+
+    @property
+    def active_season(self) -> Season | None:
+        """
+        Get the farm's current (active) season, if one exists.
+        :return: (Season) the active season, or None.
+        """
+        return next((season for season in self.seasons if season.status == "active"), None)
+
+    @property
+    def planned_season(self) -> Season | None:
+        """
+        Get the farm's planned ('next year') season, if one exists.
+        :return: (Season) the planned season, or None.
+        """
+        return next((season for season in self.seasons if season.status == "planned"), None)

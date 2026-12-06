@@ -25,7 +25,34 @@ class FarmTypes(StrEnum):
     PRECISION_FARMING = "pf"
 
 
-class FertilizerStates(Enum):
+class SeasonStatus(StrEnum):
+    """
+    Status of a farm's Season: a farm has at most one 'planned' season
+    (used for 'next year' planning) and exactly one 'active' season at a time.
+    """
+
+    PLANNED = "planned"
+    ACTIVE = "active"
+    COMPLETED = "completed"
+
+
+class SeasonFarmlandStage(StrEnum):
+    """
+    Stage of a SeasonFarmland 'card' on the season board. Any stage can be
+    skipped, they aren't strictly enforced to always follow in this order.
+    """
+
+    NOT_STARTED = "not_started"
+    COVER_CROP = "cover_crop"
+    SLURRY_MANURE = "slurry_manure"
+    CULTIVATED = "cultivated"
+    SOWN = "sown"
+    FERTILISED = "fertilised"
+    SPRAYED = "sprayed"
+    HARVESTED = "harvested"
+
+
+class FertilizerStates(StrEnum):
     """
     Fertiliser states for a base game field which map to percentage
     of yield improvement:
@@ -34,22 +61,22 @@ class FertilizerStates(Enum):
         100% - 45% yield improvement
     """
 
-    ZER0_PERCENT = 0
-    FIFTY_PERCENT = 50
-    ONE_HUNDRED_PERCENT = 100
+    ZER0_PERCENT = "none"
+    FIFTY_PERCENT = "half"
+    ONE_HUNDRED_PERCENT = "full"
 
 
-class WeedStates(Enum):
+class WeedStates(StrEnum):
     """
     Weed states used in both fields, as each weed type
     has a different impact on yield.
     """
 
-    NO_WEEDS = 0
-    SMALL_WEEDS = 1
-    MEDIUM_WEEDS = 2
-    LARGE_WEEDS = 3
-    SPRAYED_WEEDS = 4
+    NO_WEEDS = "none"
+    SMALL_WEEDS = "small"
+    MEDIUM_WEEDS = "medium"
+    LARGE_WEEDS = "large"
+    SPRAYED_WEEDS = "sprayed"
 
 
 class SoilTypes(StrEnum):
@@ -69,9 +96,9 @@ class Difficulty(StrEnum):
     Enum for Farming Simulator difficulty levels.
     """
 
-    EASY = "EASY"
-    MEDIUM = "MEDIUM"
-    HARD = "HARD"
+    EASY = "easy"
+    MEDIUM = "medium"
+    HARD = "hard"
 
     @property
     def multiplier(self) -> float:
@@ -79,10 +106,10 @@ class Difficulty(StrEnum):
         get the difficulty bonus multiplier.
         """
         return {
-            "EASY": 3.0,
-            "MEDIUM": 1.5,
-            "HARD": 1.0,
-        }[self.value]
+            Difficulty.EASY: 3.0,
+            Difficulty.MEDIUM: 1.5,
+            Difficulty.HARD: 1.0,
+        }[self]
 
 
 class FSData(Enum):

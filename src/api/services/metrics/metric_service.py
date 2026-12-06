@@ -15,6 +15,12 @@ from src.api.constants import (
 )
 from src.api.core.db.models import Crop, Farmland
 from src.api.core.logger import logger
+from src.api.core.schema.farmlands.metrics import (
+    FertilizerUsageModel,
+    MetricsResponseModel,
+    PotentialYieldModel,
+    SeedUsageModel,
+)
 from src.api.services.metrics.utils import (
     calculate_fertilizer_kg,
     calculate_fertilizer_usage_by_time,
@@ -33,6 +39,32 @@ class MetricService:
 
     def __init__(self, db: Session):
         self.db = db
+
+    async def build_estimates(self, farmland: Farmland, crop: Crop) -> MetricsResponseModel:
+        """
+        Build yield, profit, seed and fertilizer estimates for a crop on a farmland.
+        :param farmland: the farmland to estimate for.
+        :param crop: the crop to estimate for.
+        :return: (MetricsResponseModel) the combined estimates.
+        """
+        estimated_yield = await self.calculate_yield(farmland, crop)
+        estimated_profit = await self.estimate_profit(farmland, estimated_yield, crop)
+
+        seed_usage = await self.calculate_seed_usage(farmland, crop)
+        seed_costs = self.estimate_seed_costs(seed_usage)
+
+        fertilizer_usage = await self.calculate_fertilizer_usage(farmland)
+        fertilizer_costs = self.calculate_fertilizer_cost(fertilizer_usage, FertilizerTypes.SOLID)
+
+        return MetricsResponseModel(
+            estimated_yield=PotentialYieldModel(
+                potential_yield=estimated_yield, potential_profit=estimated_profit
+            ),
+            estimated_seed_usage=SeedUsageModel(seed_usage=seed_usage, seed_costs=seed_costs),
+            estimated_fertilizer_usage=FertilizerUsageModel(
+                fertilizer_usage=fertilizer_usage, fertilizer_costs=fertilizer_costs
+            ),
+        )
 
     async def calculate_yield(self, farmland: Farmland, crop: Crop) -> float:
         """
@@ -266,9 +298,7 @@ class MetricService:
     @staticmethod
     def ph_level_to_percent(ph_level: float, soil_type: SoilTypes) -> int:
         """
-        Calculate the yield bonus to apply to a farmland based on a single soil type and
-        pH level. Used directly for the single-soil case, and as the per-soil-type input
-        to weighted_ph_bonus_percent for mixed soil compositions.
+        Calculate the pH yield bonus for a single soil type.
         :param ph_level: the current pH level of the farmland.
         :param soil_type: the soil type to calculate the bonus for.
         :return: (int) of the pH level bonus percentage.
@@ -298,10 +328,7 @@ class MetricService:
     @staticmethod
     def weighted_ph_bonus_percent(ph_level: float, soil_types: dict[str, float] | None) -> float:
         """
-        Calculate the pH yield bonus for a farmland's soil composition, weighted by each
-        valid soil type's share of the farmland's area: Σ(percent_i * share_i) / Σ share_i.
-        Unknown soil type keys are ignored. If the distribution is empty or missing, no
-        pH bonus is applied.
+        Calculate the pH yield bonus weighted by each soil type's share of the farmland.
         :param ph_level: the current pH level of the farmland.
         :param soil_types: the farmland's soil type percentage distribution.
         :return: (float) the weighted average pH bonus percentage, or 0 if no valid soil types.

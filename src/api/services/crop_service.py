@@ -15,11 +15,7 @@ from src.api.core.schema.crops import CropModel
 
 class CropService:
     """
-    Crop Service:
-
-    This service is responsible for managing crop reference data (yield, seed,
-    nitrogen, price, growth and planting windows), including its initialisation
-    during the application's startup.
+    Service for loading and reading crop data.
     """
 
     def __init__(self, db: Session):

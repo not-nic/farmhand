@@ -16,6 +16,8 @@ class TaskRequest(BaseModel):
 
     content: Annotated[str, StringConstraints(min_length=10, max_length=280, strip_whitespace=True)]
     completed: bool = False
+    farmland_id: UUID | None = None
+    season_id: UUID | None = None
 
 
 class TaskUpdate(BaseModel):
@@ -28,6 +30,8 @@ class TaskUpdate(BaseModel):
         | None
     ) = None
     completed: bool | None = False
+    farmland_id: UUID | None = None
+    season_id: UUID | None = None
 
 
 class TaskResponse(BaseModel):
@@ -39,6 +43,8 @@ class TaskResponse(BaseModel):
     content: str
     completed: bool
     created_at: datetime
+    farmland_id: UUID | None = None
+    season_id: UUID | None = None
 
     class Config:
         from_attributes = True

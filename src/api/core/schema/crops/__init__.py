@@ -1,3 +1,3 @@
-from .crops import CropModel, CropRequest, CropResponse, CropsResponse
+from .crops import CropModel, CropResponse, CropsResponse
 
-__all__ = ["CropModel", "CropResponse", "CropsResponse", "CropRequest"]
+__all__ = ["CropModel", "CropResponse", "CropsResponse"]

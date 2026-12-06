@@ -11,7 +11,12 @@ from src.api.constants import WeedStates
 from src.api.core.db.models._model_base import SqlAlchemyBase
 
 if TYPE_CHECKING:
-    from src.api.core.db.models import BaseGameFarmlandState, Farm, PrecisionFarmlandState
+    from src.api.core.db.models import (
+        BaseGameFarmlandState,
+        Farm,
+        PrecisionFarmlandState,
+        SeasonFarmland,
+    )
 
 # Minimum percentage of a farmland's area that must be classified as "farmland"
 # (as opposed to city, forest, water etc.) for it to be considered farmable.
@@ -89,6 +94,10 @@ class Farmland(SqlAlchemyBase):
         back_populates="farmland",
         uselist=False,
         cascade="all, delete-orphan",
+    )
+
+    season_farmlands: Mapped[list[SeasonFarmland]] = relationship(
+        "SeasonFarmland", back_populates="farmland", cascade="all, delete-orphan"
     )
 
     def __repr__(self):

@@ -8,7 +8,7 @@ from fastapi import status
 from httpx2 import ConnectError, RequestError, Response
 
 from src.api.core.logger import logger
-from src.api.core.schema.maps.maps import MapModel
+from src.api.core.schema.maps.maps import AssetResolveResponse, MapModel, MapPreviewsResponse
 from src.api.exceptions.farmhand_data_api_exceptions import ServiceUnavailableError
 from src.config import settings
 
@@ -22,6 +22,18 @@ class DataApiService:
     def __init__(self, url: str | None = None):
         self.data_api_url = url or settings.DATA_API_URL
 
+    async def get_maps(self, category: str | None = None) -> MapPreviewsResponse:
+        """
+        Get the lightweight map preview listing from the data-api.
+        :param category: optional category to filter maps by.
+        :return: (MapPreviewsResponse) the map previews and their count.
+        """
+        logger.info("[Data API Service]: retrieving map preview listing from data-api")
+
+        params = {"category": category} if category is not None else {}
+        response = await self._make_request("GET", "/maps", params=params)
+        return MapPreviewsResponse(**response.json())
+
     async def get_map_by_id(self, map_id: int) -> MapModel | None:
         """
         Get a map by its ID from the data-api.
@@ -33,6 +45,17 @@ class DataApiService:
         if response.status_code == status.HTTP_200_OK:
             return MapModel(**response.json())
         return None
+
+    async def resolve_asset(self, uri: str) -> AssetResolveResponse:
+        """
+        Resolve an 's3://' asset uri into a temporary download link via the data-api.
+        :param uri: the asset uri to resolve.
+        :return: (AssetResolveResponse) the resolved url and its expiry.
+        """
+        logger.info(f"[Data API Service]: resolving asset uri: {uri}")
+
+        response = await self._make_request("GET", "/assets/resolve", params={"uri": uri})
+        return AssetResolveResponse(**response.json())
 
     async def _make_request(
         self, method: str, endpoint: str, params: dict | None = None
