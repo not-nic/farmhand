@@ -5,10 +5,12 @@ see: base_repository.py to see the base repository to inherit from.
 
 from uuid import UUID
 
-from sqlalchemy import and_, select
+from sqlalchemy import Row, and_, select
 from sqlalchemy.orm import Session
 
-from src.api.core.db.models.seasons import SeasonFarmland
+from src.api.core.db.models.crops import Crop
+from src.api.core.db.models.farmlands import Farmland
+from src.api.core.db.models.seasons import Season, SeasonFarmland
 from src.api.core.repositories import Repository
 
 
@@ -54,6 +56,32 @@ class SeasonFarmlandRepository(Repository[SeasonFarmland]):
         """
         stmt = select(SeasonFarmland).where(SeasonFarmland.farmland_id == farmland_id)
         return list(self.db.execute(stmt).scalars().all())
+
+    def get_crop_history_for_farm(self, farm_id: UUID) -> list[Row]:
+        """
+        Get every season farmland card with a crop assigned for a farm, joined
+        with its season, farmland and crop, ordered by season number then
+        farmland number. Cards without a crop are excluded by the inner join.
+        :param farm_id: the id of the farm.
+        :return: a list of rows with season_number, farmland_number,
+        farmland_name, crop and size_ha columns.
+        """
+        stmt = (
+            select(
+                Season.number.label("season_number"),
+                Farmland.number.label("farmland_number"),
+                Farmland.name.label("farmland_name"),
+                Crop.type.label("crop"),
+                Farmland.size_ha,
+            )
+            .select_from(SeasonFarmland)
+            .join(Season, SeasonFarmland.season_id == Season.id)
+            .join(Farmland, SeasonFarmland.farmland_id == Farmland.id)
+            .join(Crop, SeasonFarmland.crop_id == Crop.id)
+            .where(Season.farm_id == farm_id)
+            .order_by(Season.number, Farmland.number)
+        )
+        return list(self.db.execute(stmt).all())
 
     def bulk_create_cards(self, season_id: UUID, farmland_ids: list[UUID]) -> list[SeasonFarmland]:
         """

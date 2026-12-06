@@ -1,4 +1,7 @@
 from .seasons import (
+    CropHistoryEntry,
+    CropHistoryResponse,
+    CropHistorySeason,
     CropSplitEntry,
     FarmlandHistoryEntry,
     SeasonBoardResponse,
@@ -20,4 +23,7 @@ __all__ = [
     "SeasonEstimatesTotals",
     "SeasonMetricsResponse",
     "FarmlandHistoryEntry",
+    "CropHistorySeason",
+    "CropHistoryEntry",
+    "CropHistoryResponse",
 ]

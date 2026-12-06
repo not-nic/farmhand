@@ -11,11 +11,13 @@ Routes:
 - PATCH /farms/{farm_id}: update a farm.
 - DELETE /farms/{farm_id} delete a farm.
 - GET /farms/{farm_id}/metrics: get a farm's farm-wide metrics.
+- GET /farms/{farm_id}/crop-history: get a farm's crop rotation across every season.
 
 Dependencies:
 - CurrentUser: Fetches the current authenticated user.
 - CurrentFarm: Fetches the Farm for the given farm_id.
 """
+
 from typing import Annotated
 from uuid import UUID
 
@@ -29,8 +31,10 @@ from src.api.core.schema.farms import (
     FarmsResponse,
     FarmUpdate,
 )
+from src.api.core.schema.seasons import CropHistoryResponse
 from src.api.exceptions.farmhand_data_api_exceptions import ServiceUnavailableError
 from src.api.services.farm_service import FarmService
+from src.api.services.season_service import SeasonService
 
 router = APIRouter(prefix="/farms", tags=["Farms"])
 
@@ -165,3 +169,24 @@ async def get_farm_metrics(
     :return: (FarmMetricsResponse) the farm's metrics.
     """
     return FarmService(db).get_metrics(farm)
+
+
+@router.get(
+    "/{id}/crop-history",
+    response_model=CropHistoryResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def get_farm_crop_history(
+    id: Annotated[UUID, Path(title="The ID of the farm to get crop history for")],
+    db: SessionDep,
+    farm: CurrentFarm,
+) -> CropHistoryResponse:
+    """
+    Get a farm's crop rotation across every season, for dashboard charts and
+    a farmland x season rotation grid.
+    :param id: The ID of the farm to get crop history for
+    :param db: database session dependency.
+    :param farm: Dependency for the Current Farm.
+    :return: (CropHistoryResponse) the farm's seasons and crop history entries.
+    """
+    return SeasonService(db).get_crop_history(farm.id)

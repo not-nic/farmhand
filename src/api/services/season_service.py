@@ -20,6 +20,9 @@ from src.api.core.repositories import (
     SeasonRepository,
 )
 from src.api.core.schema.seasons import (
+    CropHistoryEntry,
+    CropHistoryResponse,
+    CropHistorySeason,
     CropSplitEntry,
     SeasonEstimatesTotals,
     SeasonFarmlandCardResponse,
@@ -167,6 +170,32 @@ class SeasonService:
             self.season_farmland_repository.update(card, **update_data)
 
         return self._card_to_response(card)
+
+    def get_crop_history(self, farm_id: UUID) -> CropHistoryResponse:
+        """
+        Get a farm's crop rotation across every season, for dashboard charts
+        and a farmland x season rotation grid.
+        :param farm_id: the id of the farm.
+        :return: the crop history response model.
+        """
+        seasons = self.get_seasons(farm_id)
+        rows = self.season_farmland_repository.get_crop_history_for_farm(farm_id)
+
+        return CropHistoryResponse(
+            seasons=[
+                CropHistorySeason(number=season.number, status=season.status) for season in seasons
+            ],
+            entries=[
+                CropHistoryEntry(
+                    season_number=row.season_number,
+                    farmland_number=row.farmland_number,
+                    farmland_name=row.farmland_name,
+                    crop=row.crop,
+                    area_ha=float(row.size_ha or 0),
+                )
+                for row in rows
+            ],
+        )
 
     async def get_metrics(self, season: Season) -> SeasonMetricsResponse:
         """

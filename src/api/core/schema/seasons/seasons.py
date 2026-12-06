@@ -95,6 +95,37 @@ class FarmlandHistoryEntry(BaseModel):
     harvested_at: datetime | None = None
 
 
+class CropHistorySeason(BaseModel):
+    """
+    One entry of a farm's crop history seasons list: a season's number and status.
+    """
+
+    number: int
+    status: SeasonStatus
+
+
+class CropHistoryEntry(BaseModel):
+    """
+    One entry of a farm's crop history: a season farmland card that has a
+    crop assigned, used for crop rotation charts and grids.
+    """
+
+    season_number: int
+    farmland_number: int
+    farmland_name: str | None = None
+    crop: str
+    area_ha: float
+
+
+class CropHistoryResponse(BaseModel):
+    """
+    Response model for a farm's crop rotation history across every season.
+    """
+
+    seasons: list[CropHistorySeason]
+    entries: list[CropHistoryEntry]
+
+
 class CropSplitEntry(BaseModel):
     """
     One entry of a season's crop split: the area and share of the season's

@@ -379,3 +379,97 @@ class TestFarmRoutes:
 
         result = client.get(f"{self.url}/{other_farm.id}/metrics")
         assert result.status_code == status.HTTP_403_FORBIDDEN
+
+    def test_get_crop_history(
+        self, client, session, farms, active_season, base_game_farmlands, mock_crop_data
+    ):
+        """
+        Test a farm's crop history across two seasons: entries are ordered by
+        season then farmland number, with mixed crops, and a card without a
+        crop (season 1, farmland 2) excluded.
+        """
+        farm_id = farms[0].id
+
+        client.put(
+            f"{self.url}/{farm_id}/seasons/{active_season.number}/farmlands/1",
+            json={"crop": "Wheat"},
+        )
+
+        create_result = client.post(f"{self.url}/{farm_id}/seasons")
+        season_2_number = create_result.json()["number"]
+        client.put(
+            f"{self.url}/{farm_id}/seasons/{season_2_number}/farmlands/1",
+            json={"crop": "Barley"},
+        )
+        client.put(
+            f"{self.url}/{farm_id}/seasons/{season_2_number}/farmlands/2",
+            json={"crop": "Maize"},
+        )
+
+        result = client.get(f"{self.url}/{farm_id}/crop-history")
+        assert result.status_code == status.HTTP_200_OK
+        body = result.json()
+
+        assert body["seasons"] == [
+            {"number": 1, "status": "active"},
+            {"number": 2, "status": "planned"},
+        ]
+        assert body["entries"] == [
+            {
+                "season_number": 1,
+                "farmland_number": 1,
+                "farmland_name": None,
+                "crop": "Wheat",
+                "area_ha": 15.0,
+            },
+            {
+                "season_number": 2,
+                "farmland_number": 1,
+                "farmland_name": None,
+                "crop": "Barley",
+                "area_ha": 15.0,
+            },
+            {
+                "season_number": 2,
+                "farmland_number": 2,
+                "farmland_name": None,
+                "crop": "Maize",
+                "area_ha": 20.0,
+            },
+        ]
+
+    def test_get_crop_history_for_a_farm_with_no_seasons_returns_empty(
+        self, client, session, farms
+    ):
+        """
+        Test that a farm with no seasons returns empty seasons and entries lists.
+        """
+        result = client.get(f"{self.url}/{farms[0].id}/crop-history")
+
+        assert result.status_code == status.HTTP_200_OK
+        assert result.json() == {"seasons": [], "entries": []}
+
+    def test_get_crop_history_for_a_different_users_farm_returns_403(
+        self, client, session, farm_repository
+    ):
+        """
+        Test that getting crop history for a farm owned by a different user returns a 403.
+        """
+        other_farm = farm_repository.create(
+            name="someone else's farm",
+            description="description",
+            map_name="map",
+            owner_id=uuid4(),
+        )
+
+        result = client.get(f"{self.url}/{other_farm.id}/crop-history")
+        assert result.status_code == status.HTTP_403_FORBIDDEN
+
+    def test_get_crop_history_for_a_farm_that_does_not_exist_returns_404(self, client, session):
+        """
+        Test that requesting crop history for a farm that doesn't exist returns a 404.
+        """
+        result = client.get(f"{self.url}/f5a22bb2-d768-4cbd-a684-4826670d452f/crop-history")
+
+        assert result.status_code == status.HTTP_404_NOT_FOUND
+        assert result.json() == {"detail": "Farm not found."}
