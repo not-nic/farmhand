@@ -29,6 +29,15 @@ class TaskRepository(Repository[Task]):
         stmt = select(Task).where(Task.column_id == column_id).order_by(Task.position)
         return list(self.db.execute(stmt).scalars().all())
 
+    def get_all_for_farmland(self, farmland_id: UUID) -> list[Task]:
+        """
+        Get all tasks linked to a farmland.
+        :param farmland_id: the id of the farmland.
+        :return: a list of tasks.
+        """
+        stmt = select(Task).where(Task.farmland_id == farmland_id)
+        return list(self.db.execute(stmt).scalars().all())
+
     def get_max_position(self, column_id: UUID) -> int:
         """
         Get the highest task position in a column.

@@ -3,7 +3,6 @@ Python module containing Season / SeasonFarmland Request / Response Pydantic Mod
 """
 
 from datetime import datetime
-from decimal import Decimal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
@@ -45,7 +44,7 @@ class SeasonFarmlandCardResponse(BaseModel):
     id: UUID
     farmland_number: int
     farmland_name: str | None = None
-    size_ha: Decimal | None = None
+    size_ha: float
     is_farmable: bool
     crop: str | None = None
     cover_crop: str | None = None

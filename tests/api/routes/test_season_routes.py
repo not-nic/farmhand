@@ -364,3 +364,120 @@ class TestSeasonRoutes:
         assert metrics["estimates"]["harvest_income"] == (
             expected_estimates.estimated_harvest_income
         )
+
+    def test_update_season_farmland_card_for_a_member_farmland_returns_409(
+        self, client, session, farms, active_season, base_game_farmlands, farmland_repository
+    ):
+        """
+        Test that updating a season card for a farmland that's a member of a
+        combined field returns a 409.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+        farmland_repository.update(member, combined_into_id=main.id)
+
+        result = client.put(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}"
+            f"/farmlands/{member.number}",
+            json={"notes": "Shouldn't work."},
+        )
+
+        assert result.status_code == status.HTTP_409_CONFLICT
+
+    def test_create_planned_season_skips_member_farmlands(
+        self,
+        client,
+        session,
+        farms,
+        active_season,
+        base_game_farmlands,
+        farmland_repository,
+        season_farmland_repository,
+    ):
+        """
+        Test that creating the planned season doesn't create a card for a
+        farmland that's a member of a combined field, only for its main farmland.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+        farmland_repository.update(member, combined_into_id=main.id)
+
+        result = client.post(self.season_url(farm_id=farms[0].id))
+        assert result.status_code == status.HTTP_201_CREATED
+
+        planned_season_id = UUID(result.json()["id"])
+        cards = season_farmland_repository.get_all_for_season(planned_season_id)
+
+        assert {card.farmland.number for card in cards} == {main.number}
+
+    def test_start_season_skips_member_farmlands(
+        self,
+        client,
+        session,
+        farms,
+        active_season,
+        base_game_farmlands,
+        farmland_repository,
+        season_repository,
+        season_farmland_repository,
+    ):
+        """
+        Test that starting a season doesn't create a card for a farmland
+        that's a member of a combined field, only for its main farmland.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+        farmland_repository.update(member, combined_into_id=main.id)
+
+        create_result = client.post(self.season_url(farm_id=farms[0].id))
+        planned_number = create_result.json()["number"]
+        planned_season = season_repository.get_by_number(farms[0].id, planned_number)
+
+        # the member's card was never created for the planned season either, so
+        # delete the active season's card to simulate a fresh combined group.
+        active_card = season_farmland_repository.get_by_season_and_farmland(
+            active_season.id, member.id
+        )
+        if active_card is not None:
+            season_farmland_repository.delete(active_card)
+
+        start_result = client.post(
+            self.season_url(farm_id=farms[0].id, number=planned_number, suffix="/start")
+        )
+        assert start_result.status_code == status.HTTP_204_NO_CONTENT
+
+        cards = season_farmland_repository.get_all_for_season(planned_season.id)
+        assert {card.farmland.number for card in cards} == {main.number}
+
+    async def test_season_metrics_use_the_combined_field_size(
+        self, client, session, farms, active_season, base_game_farmlands, mock_crop_data
+    ):
+        """
+        Test that a season's metrics use the combined field size: combining
+        farmland 2 (20.0ha) into farmland 1 (15.0ha) and assigning a crop to
+        farmland 1's card means the farmed/total area is 35.0ha.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+
+        client.post(
+            f"{settings.API_V1_STR}/farms/{farms[0].id}/farmlands/{main.number}/combine",
+            json={"farmland_numbers": [member.number]},
+        )
+        client.put(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}"
+            f"/farmlands/{main.number}",
+            json={"crop": "Wheat"},
+        )
+
+        result = client.get(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/metrics"
+        )
+
+        assert result.status_code == status.HTTP_200_OK
+        metrics = result.json()
+        assert metrics["total_area_ha"] == pytest.approx(35.0)
+        assert metrics["farmed_area_ha"] == pytest.approx(35.0)
+        assert metrics["crop_split"] == [
+            {"crop": "Wheat", "area_ha": pytest.approx(35.0), "percent": 100.0}
+        ]

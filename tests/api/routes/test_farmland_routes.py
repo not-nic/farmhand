@@ -2,14 +2,22 @@
 Unit Tests for the Farmland API Routes.
 """
 
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi import status
 
 from src.api.constants import SeasonStatus
-from src.api.core.repositories import FarmRepository, SeasonFarmlandRepository, SeasonRepository
+from src.api.core.repositories import (
+    FarmlandRepository,
+    FarmRepository,
+    SeasonFarmlandRepository,
+    SeasonRepository,
+    TaskRepository,
+)
 from src.api.services.farmland_service import FarmlandService
+from src.api.services.tasks_service import TaskService
 from src.config import settings
 from tests.conftest import UNIT_TESTING_USER
 
@@ -47,6 +55,24 @@ class TestFarmlandRoutes:
         :return: season farmland repository instance.
         """
         return SeasonFarmlandRepository(db)
+
+    @pytest.fixture
+    def farmland_repository(self, db):
+        """
+        Farmland Repository Instance fixture.
+        :param db: database session fixture.
+        :return: farmland repository instance.
+        """
+        return FarmlandRepository(db)
+
+    @pytest.fixture
+    def task_repository(self, db):
+        """
+        Task Repository Instance fixture.
+        :param db: database session fixture.
+        :return: task repository instance.
+        """
+        return TaskRepository(db)
 
     def test_get_all_farmlands_for_a_base_game_farm(
         self, client, session, farms, base_game_farmlands
@@ -429,3 +455,500 @@ class TestFarmlandRoutes:
 
         assert result.status_code == status.HTTP_200_OK
         assert result.json() == []
+
+    def test_combine_farmlands_happy_path(
+        self,
+        client,
+        session,
+        db,
+        farms,
+        base_game_farmlands,
+        active_season,
+        season_repository,
+        season_farmland_repository,
+        general_board,
+    ):
+        """
+        Test combining a farmland into a main farmland: the member's
+        'combined_into_id' is set, its tasks are relinked onto the main
+        farmland, its active/planned cards are deleted but its completed
+        card is kept as history, and the response reflects the combined field.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+
+        planned_season = season_repository.create(
+            farm_id=farms[0].id, number=2, status=SeasonStatus.PLANNED
+        )
+        season_farmland_repository.create(season_id=planned_season.id, farmland_id=member.id)
+        completed_season = season_repository.create(
+            farm_id=farms[0].id, number=0, status=SeasonStatus.COMPLETED
+        )
+        completed_card = season_farmland_repository.create(
+            season_id=completed_season.id, farmland_id=member.id
+        )
+
+        todo_column = next(column for column in general_board.columns if not column.is_done)
+        task = TaskService(db).create_task(
+            "Spray the member field",
+            farm_id=farms[0].id,
+            board_id=general_board.id,
+            column_id=todo_column.id,
+            farmland_id=member.id,
+        )
+
+        result = client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/combine",
+            json={"farmland_numbers": [member.number]},
+        )
+
+        assert result.status_code == status.HTTP_200_OK
+        body = result.json()
+        assert body["number"] == main.number
+        assert body["member_numbers"] == [member.number]
+        assert body.get("combined_into_number") is None
+        assert body["field_size_ha"] == pytest.approx(float(main.size_ha) + float(member.size_ha))
+
+        db.refresh(member)
+        assert member.combined_into_id == main.id
+
+        db.refresh(task)
+        assert task.farmland_id == main.id
+
+        assert (
+            season_farmland_repository.get_by_season_and_farmland(active_season.id, member.id)
+            is None
+        )
+        assert (
+            season_farmland_repository.get_by_season_and_farmland(planned_season.id, member.id)
+            is None
+        )
+        kept_card = season_farmland_repository.get_by_season_and_farmland(
+            completed_season.id, member.id
+        )
+        assert kept_card is not None
+        assert kept_card.id == completed_card.id
+
+    def test_combine_farmlands_adding_to_an_existing_group(
+        self, client, session, farms, base_game_farmlands, farmland_repository
+    ):
+        """
+        Test that a farmland can be added to a main farmland that already has members.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        first_member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+        second_member = farmland_repository.create(
+            farm_id=farms[0].id, number=4, size_ha=Decimal("5.0"), owned=True
+        )
+
+        first_result = client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/combine",
+            json={"farmland_numbers": [first_member.number]},
+        )
+        assert first_result.status_code == status.HTTP_200_OK
+
+        second_result = client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/combine",
+            json={"farmland_numbers": [second_member.number]},
+        )
+
+        assert second_result.status_code == status.HTTP_200_OK
+        assert second_result.json()["member_numbers"] == [
+            first_member.number,
+            second_member.number,
+        ]
+
+    def test_combine_farmlands_duplicates_are_deduplicated(
+        self, client, session, farms, base_game_farmlands
+    ):
+        """
+        Test that duplicate farmland numbers in the combine request are de-duplicated.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+
+        result = client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/combine",
+            json={"farmland_numbers": [member.number, member.number]},
+        )
+
+        assert result.status_code == status.HTTP_200_OK
+        assert result.json()["member_numbers"] == [member.number]
+
+    def test_combine_farmlands_with_unowned_main_returns_409(
+        self, client, session, farms, base_game_farmlands
+    ):
+        """
+        Test that combining using an unowned farmland as the main returns a 409.
+        """
+        unowned = next(farmland for farmland in base_game_farmlands if not farmland.owned)
+        owned = next(farmland for farmland in base_game_farmlands if farmland.owned)
+
+        result = client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=unowned.number)}/combine",
+            json={"farmland_numbers": [owned.number]},
+        )
+
+        assert result.status_code == status.HTTP_409_CONFLICT
+
+    def test_combine_farmlands_with_a_main_that_is_itself_a_member_returns_409(
+        self, client, session, farms, base_game_farmlands
+    ):
+        """
+        Test that combining using a farmland that is already a member as the
+        main farmland returns a 409.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+        client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/combine",
+            json={"farmland_numbers": [member.number]},
+        )
+
+        result = client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=member.number)}/combine",
+            json={"farmland_numbers": [main.number]},
+        )
+
+        assert result.status_code == status.HTTP_409_CONFLICT
+
+    def test_combine_farmlands_with_an_unowned_listed_farmland_returns_409(
+        self, client, session, farms, base_game_farmlands
+    ):
+        """
+        Test that combining in an unowned farmland returns a 409.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        unowned = next(farmland for farmland in base_game_farmlands if not farmland.owned)
+
+        result = client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/combine",
+            json={"farmland_numbers": [unowned.number]},
+        )
+
+        assert result.status_code == status.HTTP_409_CONFLICT
+
+    def test_combine_farmlands_with_a_listed_farmland_already_a_member_returns_409(
+        self, client, session, farms, base_game_farmlands, farmland_repository
+    ):
+        """
+        Test that combining in a farmland that's already a member of another
+        group returns a 409.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+        other_main = farmland_repository.create(
+            farm_id=farms[0].id, number=4, size_ha=Decimal("5.0"), owned=True
+        )
+        client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/combine",
+            json={"farmland_numbers": [member.number]},
+        )
+
+        result = client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=other_main.number)}/combine",
+            json={"farmland_numbers": [member.number]},
+        )
+
+        assert result.status_code == status.HTTP_409_CONFLICT
+
+    def test_combine_farmlands_with_a_listed_farmland_that_has_members_returns_409(
+        self, client, session, farms, base_game_farmlands, farmland_repository
+    ):
+        """
+        Test that combining in a farmland that is itself a main farmland with
+        members returns a 409.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+        other_main = farmland_repository.create(
+            farm_id=farms[0].id, number=4, size_ha=Decimal("5.0"), owned=True
+        )
+        client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/combine",
+            json={"farmland_numbers": [member.number]},
+        )
+
+        result = client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=other_main.number)}/combine",
+            json={"farmland_numbers": [main.number]},
+        )
+
+        assert result.status_code == status.HTTP_409_CONFLICT
+
+    def test_combine_farmlands_including_the_main_itself_returns_409(
+        self, client, session, farms, base_game_farmlands
+    ):
+        """
+        Test that listing the main farmland's own number in the combine
+        request returns a 409.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+
+        result = client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/combine",
+            json={"farmland_numbers": [main.number]},
+        )
+
+        assert result.status_code == status.HTTP_409_CONFLICT
+
+    def test_combine_farmlands_with_an_unknown_number_returns_404(
+        self, client, session, farms, base_game_farmlands
+    ):
+        """
+        Test that combining in a farmland number that doesn't exist returns a 404.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+
+        result = client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/combine",
+            json={"farmland_numbers": [9999]},
+        )
+
+        assert result.status_code == status.HTTP_404_NOT_FOUND
+
+    def test_combine_farmlands_for_a_different_users_farm_returns_403(
+        self, client, session, farm_repository
+    ):
+        """
+        Test that combining farmlands on a different user's farm returns a 403.
+        """
+        other_farm = farm_repository.create(
+            name="someone else's farm",
+            description="description",
+            map_name="map",
+            owner_id=uuid4(),
+        )
+
+        result = client.post(
+            f"{self.farmland_url(farm_id=other_farm.id, number=1)}/combine",
+            json={"farmland_numbers": [2]},
+        )
+
+        assert result.status_code == status.HTTP_403_FORBIDDEN
+
+    def test_uncombine_a_single_member_creates_fresh_cards(
+        self,
+        client,
+        session,
+        farms,
+        base_game_farmlands,
+        active_season,
+        season_repository,
+        season_farmland_repository,
+    ):
+        """
+        Test uncombining a single member: its 'combined_into_id' is cleared
+        and fresh empty cards are created for it in the active and planned seasons.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+        planned_season = season_repository.create(
+            farm_id=farms[0].id, number=2, status=SeasonStatus.PLANNED
+        )
+
+        client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/combine",
+            json={"farmland_numbers": [member.number]},
+        )
+
+        result = client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/uncombine",
+            json={"farmland_numbers": [member.number]},
+        )
+
+        assert result.status_code == status.HTTP_200_OK
+        assert result.json()["member_numbers"] == []
+
+        active_card = season_farmland_repository.get_by_season_and_farmland(
+            active_season.id, member.id
+        )
+        planned_card = season_farmland_repository.get_by_season_and_farmland(
+            planned_season.id, member.id
+        )
+        assert active_card is not None
+        assert planned_card is not None
+
+    def test_uncombine_with_no_body_splits_the_whole_group(
+        self, client, session, farms, base_game_farmlands, farmland_repository
+    ):
+        """
+        Test that uncombining with no body splits the whole group.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+        other_member = farmland_repository.create(
+            farm_id=farms[0].id, number=4, size_ha=Decimal("5.0"), owned=True
+        )
+        client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/combine",
+            json={"farmland_numbers": [member.number, other_member.number]},
+        )
+
+        result = client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/uncombine"
+        )
+
+        assert result.status_code == status.HTTP_200_OK
+        assert result.json()["member_numbers"] == []
+
+    def test_uncombine_a_farmland_with_no_members_returns_409(
+        self, client, session, farms, base_game_farmlands
+    ):
+        """
+        Test that uncombining a farmland that has no members returns a 409.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+
+        result = client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/uncombine"
+        )
+
+        assert result.status_code == status.HTTP_409_CONFLICT
+
+    def test_uncombine_an_unknown_member_number_returns_409(
+        self, client, session, farms, base_game_farmlands
+    ):
+        """
+        Test that uncombining a number that isn't a member of this group returns a 409.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+        unowned = next(farmland for farmland in base_game_farmlands if not farmland.owned)
+        client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/combine",
+            json={"farmland_numbers": [member.number]},
+        )
+
+        result = client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/uncombine",
+            json={"farmland_numbers": [unowned.number]},
+        )
+
+        assert result.status_code == status.HTTP_409_CONFLICT
+
+    def test_sell_a_main_farmland_with_members_returns_409(
+        self, client, session, farms, base_game_farmlands
+    ):
+        """
+        Test that selling a farmland with members returns a 409 asking to uncombine first.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+        client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/combine",
+            json={"farmland_numbers": [member.number]},
+        )
+
+        result = client.post(f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/sell")
+
+        assert result.status_code == status.HTTP_409_CONFLICT
+        assert "Uncombine first" in result.json()["detail"]
+
+    def test_sell_a_member_farmland_returns_409(self, client, session, farms, base_game_farmlands):
+        """
+        Test that selling a farmland that is a member returns a 409 asking to uncombine first.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+        client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/combine",
+            json={"farmland_numbers": [member.number]},
+        )
+
+        result = client.post(f"{self.farmland_url(farm_id=farms[0].id, number=member.number)}/sell")
+
+        assert result.status_code == status.HTTP_409_CONFLICT
+        assert "Uncombine first" in result.json()["detail"]
+
+    def test_field_size_ha_and_field_soil_types_hand_calculation(
+        self, db, farms, base_game_farmlands, farmland_repository
+    ):
+        """
+        Test 'field_size_ha' and 'field_soil_types' against a hand calculation:
+        farmland 1 (15.0ha, 100% loam) combined with farmland 2 (20.0ha, 100%
+        sandy_loam) and a farmland with no soil data at all (5.0ha), which is
+        ignored for the soil split but still counted for the field size.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+        no_soil_member = farmland_repository.create(
+            farm_id=farms[0].id, number=4, size_ha=Decimal("5.0"), owned=True, soil_types=None
+        )
+
+        farmland_repository.update(member, combined_into_id=main.id)
+        farmland_repository.update(no_soil_member, combined_into_id=main.id)
+
+        main = farmland_repository.get_farmland_by_number(main.number, farms[0].id)
+
+        assert main.field_size_ha == pytest.approx(40.0)
+        assert main.field_soil_types == pytest.approx(
+            {"loam": 100 * 15 / 35, "sandy_loam": 100 * 20 / 35}
+        )
+
+    def test_field_soil_types_is_none_when_group_has_no_soil_data(
+        self, db, farms, farmland_repository
+    ):
+        """
+        Test that 'field_soil_types' is None when neither the main farmland
+        nor any of its members have soil data.
+        """
+        main = farmland_repository.create(
+            farm_id=farms[0].id, number=101, size_ha=Decimal("10.0"), owned=True, soil_types=None
+        )
+        member = farmland_repository.create(
+            farm_id=farms[0].id, number=102, size_ha=Decimal("5.0"), owned=True, soil_types=None
+        )
+        farmland_repository.update(member, combined_into_id=main.id)
+
+        main = farmland_repository.get_farmland_by_number(main.number, farms[0].id)
+
+        assert main.field_soil_types is None
+
+    def test_get_farmland_response_includes_combine_fields(
+        self, client, session, farms, base_game_farmlands
+    ):
+        """
+        Test that the farmland response includes 'combined_into_number',
+        'member_numbers', 'field_size_ha' and 'field_soil_types'.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+        client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/combine",
+            json={"farmland_numbers": [member.number]},
+        )
+
+        main_result = client.get(self.farmland_url(farm_id=farms[0].id, number=main.number))
+        assert main_result.json().get("combined_into_number") is None
+        assert main_result.json()["member_numbers"] == [member.number]
+        assert main_result.json()["field_size_ha"] == pytest.approx(35.0)
+
+        member_result = client.get(self.farmland_url(farm_id=farms[0].id, number=member.number))
+        assert member_result.json()["combined_into_number"] == main.number
+        assert member_result.json()["member_numbers"] == []
+        assert member_result.json()["field_size_ha"] == pytest.approx(20.0)
+
+    def test_field_outline_is_only_set_on_a_main_farmland_with_members(
+        self, client, session, farms, base_game_farmlands
+    ):
+        """
+        Test that only a main farmland with members has a 'field_outline',
+        and a non-combined farmland doesn't.
+        """
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+        unowned = next(farmland for farmland in base_game_farmlands if not farmland.owned)
+
+        client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=main.number)}/combine",
+            json={"farmland_numbers": [member.number]},
+        )
+
+        main_result = client.get(self.farmland_url(farm_id=farms[0].id, number=main.number))
+        field_outline = main_result.json()["field_outline"]
+        assert isinstance(field_outline, list)
+        assert len(field_outline) >= 1
+
+        unowned_result = client.get(self.farmland_url(farm_id=farms[0].id, number=unowned.number))
+        assert "field_outline" not in unowned_result.json()

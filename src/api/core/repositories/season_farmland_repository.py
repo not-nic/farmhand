@@ -5,8 +5,8 @@ see: base_repository.py to see the base repository to inherit from.
 
 from uuid import UUID
 
-from sqlalchemy import Row, and_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import Row, and_, func, select
+from sqlalchemy.orm import Session, aliased
 
 from src.api.core.db.models.crops import Crop
 from src.api.core.db.models.farmlands import Farmland
@@ -64,15 +64,23 @@ class SeasonFarmlandRepository(Repository[SeasonFarmland]):
         farmland number. Cards without a crop are excluded by the inner join.
         :param farm_id: the id of the farm.
         :return: a list of rows with season_number, farmland_number,
-        farmland_name, crop and size_ha columns.
+        farmland_name, crop and field_size_ha columns.
         """
+        member = aliased(Farmland)
+        members_size_ha = (
+            select(func.coalesce(func.sum(member.size_ha), 0))
+            .where(member.combined_into_id == Farmland.id)
+            .correlate(Farmland)
+            .scalar_subquery()
+        )
+
         stmt = (
             select(
                 Season.number.label("season_number"),
                 Farmland.number.label("farmland_number"),
                 Farmland.name.label("farmland_name"),
                 Crop.type.label("crop"),
-                Farmland.size_ha,
+                (func.coalesce(Farmland.size_ha, 0) + members_size_ha).label("field_size_ha"),
             )
             .select_from(SeasonFarmland)
             .join(Season, SeasonFarmland.season_id == Season.id)

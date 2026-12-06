@@ -6,7 +6,7 @@ see: base_repository.py to see the base repository to inherit from.
 from uuid import UUID
 
 from sqlalchemy import and_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from src.api.constants import FarmTypes
 from src.api.core.db.models.farmlands import BaseGameFarmlandState, Farmland, PrecisionFarmlandState
@@ -28,17 +28,27 @@ class FarmlandRepository(Repository[Farmland]):
         :param farm_id: The id of the farm.
         :return: (Farmland) the requested farmland if it exists, else None.
         """
-        stmt = select(Farmland).where(and_(Farmland.number == number, Farmland.farm_id == farm_id))
+        stmt = (
+            select(Farmland)
+            .where(and_(Farmland.number == number, Farmland.farm_id == farm_id))
+            .options(selectinload(Farmland.members), selectinload(Farmland.combined_into))
+        )
         return self.db.execute(stmt).scalars().first()
 
     def get_all_for_farm(self, farm_id: UUID, owned: bool | None = None) -> list[Farmland]:
         """
-        Get all farmlands for a farm, optionally filtered by ownership.
+        Get all farmlands for a farm, optionally filtered by ownership. Eager
+        loads 'members' and 'combined_into' to avoid N+1 queries when listing.
         :param farm_id: The id of the farm.
         :param owned: Filter to only owned (True) or unowned (False) farmlands.
         :return: A list of matching farmlands, ordered by number.
         """
-        stmt = select(Farmland).where(Farmland.farm_id == farm_id).order_by(Farmland.number)
+        stmt = (
+            select(Farmland)
+            .where(Farmland.farm_id == farm_id)
+            .options(selectinload(Farmland.members), selectinload(Farmland.combined_into))
+            .order_by(Farmland.number)
+        )
 
         if owned is not None:
             stmt = stmt.where(Farmland.owned == owned)

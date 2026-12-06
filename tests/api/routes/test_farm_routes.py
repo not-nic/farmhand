@@ -438,6 +438,38 @@ class TestFarmRoutes:
             },
         ]
 
+    def test_get_crop_history_uses_the_combined_field_size(
+        self,
+        client,
+        session,
+        farms,
+        active_season,
+        base_game_farmlands,
+        mock_crop_data,
+        farmland_repository,
+    ):
+        """
+        Test that a crop history entry for a combined main farmland's card
+        uses the combined field size (15.0ha + 20.0ha = 35.0ha), not just its own.
+        """
+        farm_id = farms[0].id
+        main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+        member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
+        farmland_repository.update(member, combined_into_id=main.id)
+
+        client.put(
+            f"{self.url}/{farm_id}/seasons/{active_season.number}/farmlands/{main.number}",
+            json={"crop": "Wheat"},
+        )
+
+        result = client.get(f"{self.url}/{farm_id}/crop-history")
+
+        assert result.status_code == status.HTTP_200_OK
+        entries = result.json()["entries"]
+        assert len(entries) == 1
+        assert entries[0]["farmland_number"] == main.number
+        assert entries[0]["area_ha"] == pytest.approx(35.0)
+
     def test_get_crop_history_for_a_farm_with_no_seasons_returns_empty(
         self, client, session, farms
     ):
