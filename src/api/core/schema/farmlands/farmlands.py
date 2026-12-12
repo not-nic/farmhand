@@ -9,6 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field, PrivateAttr, computed_field
 
 from src.api.constants import FertilizerStates, WeedStates
+from src.api.core.schema.precision_farming import SoilTypeValues
 
 # Minimum percentage of a farmland's area that must be classified as
 # "farmland" for it to be considered farmable. Mirrors the map-viewer's rule.
@@ -51,7 +52,7 @@ class FarmlandResponse(BaseModel):
     owned: bool
 
     coordinates: list | None = None
-    soil_types: dict[str, float] | None = None
+    soil_types: SoilTypeValues | None = None
     area_types: dict[str, float] | None = None
 
     plowed: bool
@@ -62,7 +63,7 @@ class FarmlandResponse(BaseModel):
     combined_into_number: int | None = None
     member_numbers: list[int] = Field(default_factory=list)
     field_size_ha: float = 0.0
-    field_soil_types: dict[str, float] | None = None
+    field_soil_types: SoilTypeValues | None = None
     field_outline: list[list[list[float]]] | None = None
 
     _base_state: BaseGameFarmlandStateModel | None = PrivateAttr(default=None)

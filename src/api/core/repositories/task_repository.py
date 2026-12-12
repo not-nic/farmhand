@@ -5,10 +5,10 @@ see: base_repository.py to see the base repository to inherit from.
 
 from uuid import UUID
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session, contains_eager
 
-from src.api.core.db.models import Task
+from src.api.core.db.models import Task, TaskColumn
 from src.api.core.repositories.base_repository import Repository
 
 
@@ -47,28 +47,52 @@ class TaskRepository(Repository[Task]):
         tasks = self.get_all_for_column(column_id)
         return max((task.position for task in tasks), default=-1)
 
-    def filter_tasks(
+    def get_tasks(
         self,
-        tasks: list[Task],
+        farm_id: UUID | None = None,
+        board_id: UUID | None = None,
         farmland_id: UUID | None = None,
         season_id: UUID | None = None,
-        board_id: UUID | None = None,
+        completed: bool | None = None,
     ) -> list[Task]:
         """
-        Filter an already-fetched list of tasks by farmland_id, season_id and/or board_id.
-        :param tasks: the tasks to filter.
-        :param farmland_id: only tasks linked to this farmland.
-        :param season_id: only tasks linked to this season.
-        :param board_id: only tasks linked to this board.
-        :return: the filtered list of tasks.
+        Get tasks matching every given filter, ordered by their column's
+        position then their own position. Eager-loads each task's column.
+        :param farm_id: (UUID | None) only tasks belonging to this farm.
+        :param board_id: (UUID | None) only tasks belonging to this board.
+        :param farmland_id: (UUID | None) only tasks linked to this farmland.
+        :param season_id: (UUID | None) only tasks linked to this season.
+        :param completed: (bool | None) only tasks whose column is (or isn't) done.
+        :return: (list[Task]) the matching tasks.
         """
-        if farmland_id is not None:
-            tasks = [task for task in tasks if task.farmland_id == farmland_id]
+        stmt = (
+            select(Task)
+            .join(Task.column)
+            .options(contains_eager(Task.column))
+            .order_by(TaskColumn.position, Task.position)
+        )
 
-        if season_id is not None:
-            tasks = [task for task in tasks if task.season_id == season_id]
-
+        if farm_id is not None:
+            stmt = stmt.where(Task.farm_id == farm_id)
         if board_id is not None:
-            tasks = [task for task in tasks if task.board_id == board_id]
+            stmt = stmt.where(Task.board_id == board_id)
+        if farmland_id is not None:
+            stmt = stmt.where(Task.farmland_id == farmland_id)
+        if season_id is not None:
+            stmt = stmt.where(Task.season_id == season_id)
+        if completed is not None:
+            stmt = stmt.where(TaskColumn.is_done == completed)
 
-        return tasks
+        return list(self.db.execute(stmt).scalars().all())
+
+    def move_to_farmland(self, from_farmland_ids: list[UUID], to_farmland_id: UUID) -> None:
+        """
+        Move every task on the given farmlands onto another farmland, without committing.
+        :param from_farmland_ids: (list[UUID]) the farmlands to move tasks off of.
+        :param to_farmland_id: (UUID) the farmland to move the tasks onto.
+        """
+        self.db.execute(
+            update(Task)
+            .where(Task.farmland_id.in_(from_farmland_ids))
+            .values(farmland_id=to_farmland_id)
+        )

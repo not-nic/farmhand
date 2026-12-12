@@ -97,6 +97,33 @@ class TestSeasonRoutes:
 
         assert {card.farmland.number for card in cards} == owned_numbers
 
+    def test_create_planned_season_sets_needs_plowing_for_a_prior_root_crop(
+        self, client, session, farms, active_season, farm_crops, season_farmland_repository
+    ):
+        """
+        Test that a new season's card defaults 'needs_plowing' to True when
+        the farmland's card in the most recent earlier season had a root
+        crop (Wheat), but not for a non-root crop (Oilseed Radish).
+        """
+        client.put(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1",
+            json={"crop": "WHEAT"},
+        )
+        client.put(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/2",
+            json={"crop": "OILSEED_RADISH"},
+        )
+
+        result = client.post(self.season_url(farm_id=farms[0].id))
+        assert result.status_code == status.HTTP_201_CREATED
+
+        planned_season_id = UUID(result.json()["id"])
+        cards = season_farmland_repository.get_all_for_season(planned_season_id)
+
+        card_by_number = {card.farmland.number: card for card in cards}
+        assert card_by_number[1].needs_plowing is True
+        assert card_by_number[2].needs_plowing is False
+
     def test_create_planned_season_when_one_already_exists_returns_409(
         self, client, session, farms, active_season
     ):
@@ -192,13 +219,13 @@ class TestSeasonRoutes:
         assert result.status_code == status.HTTP_404_NOT_FOUND
 
     def test_update_season_farmland_card_sets_crop_and_flags(
-        self, client, session, farms, active_season, mock_crop_data
+        self, client, session, farms, active_season, farm_crops
     ):
         """
         Test updating a card's crop, cover crop, flags and notes.
         """
         payload = {
-            "crop": "Wheat",
+            "crop": "WHEAT",
             "cover_crop": "Clover",
             "limed": True,
             "slurry": True,
@@ -211,29 +238,29 @@ class TestSeasonRoutes:
         )
 
         assert result.status_code == status.HTTP_200_OK
-        assert result.json()["crop"] == "Wheat"
+        assert result.json()["crop"] == "WHEAT"
         assert result.json()["cover_crop"] == "Clover"
         assert result.json()["limed"] is True
         assert result.json()["slurry"] is True
         assert result.json()["notes"] == "Looking good."
 
     def test_update_season_farmland_card_clears_crop_when_null(
-        self, client, session, farms, active_season, mock_crop_data
+        self, client, session, farms, active_season, farm_crops
     ):
         """
         Test that explicitly setting 'crop' to null clears the card's crop.
         """
         url = f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1"
 
-        set_result = client.put(url, json={"crop": "Wheat"})
-        assert set_result.json()["crop"] == "Wheat"
+        set_result = client.put(url, json={"crop": "WHEAT"})
+        assert set_result.json()["crop"] == "WHEAT"
 
         clear_result = client.put(url, json={"crop": None})
         assert clear_result.status_code == status.HTTP_200_OK
         assert clear_result.json()["crop"] is None
 
     def test_update_season_farmland_card_with_unknown_crop_returns_404(
-        self, client, session, farms, active_season, mock_crop_data
+        self, client, session, farms, active_season, farm_crops
     ):
         """
         Test that an unknown crop type returns a 404.
@@ -322,16 +349,14 @@ class TestSeasonRoutes:
         )
         assert result.status_code == status.HTTP_409_CONFLICT
 
-    async def test_get_season_metrics(
-        self, client, session, farms, active_season, mock_crop_data, db
-    ):
+    async def test_get_season_metrics(self, client, session, farms, active_season, farm_crops, db):
         """
         Test a season's metrics against a hand calculation: one card (farmland 1,
         15.0ha) gets a crop assigned, the other (farmland 2, 20.0ha) doesn't.
         """
         client.put(
             f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1",
-            json={"crop": "Wheat"},
+            json={"crop": "WHEAT"},
         )
 
         result = client.get(
@@ -342,14 +367,14 @@ class TestSeasonRoutes:
 
         assert metrics["total_area_ha"] == 35.0
         assert metrics["farmed_area_ha"] == 15.0
-        assert metrics["crop_split"] == [{"crop": "Wheat", "area_ha": 15.0, "percent": 100.0}]
+        assert metrics["crop_split"] == [{"crop": "WHEAT", "area_ha": 15.0, "percent": 100.0}]
 
         farmland_repository = FarmlandRepository(db)
         crop_repository = CropRepository(db)
         metric_service = MetricService(db)
 
         farmland = farmland_repository.get_farmland_by_number(1, farms[0].id)
-        crop = crop_repository.get_by_type("Wheat")
+        crop = crop_repository.get_by_fruit_type(farms[0].id, "WHEAT")
         expected_estimates = await metric_service.build_estimates(farmland, crop)
 
         assert metrics["estimates"]["potential_yield"] == (
@@ -450,7 +475,7 @@ class TestSeasonRoutes:
         assert {card.farmland.number for card in cards} == {main.number}
 
     async def test_season_metrics_use_the_combined_field_size(
-        self, client, session, farms, active_season, base_game_farmlands, mock_crop_data
+        self, client, session, farms, active_season, base_game_farmlands, farm_crops
     ):
         """
         Test that a season's metrics use the combined field size: combining
@@ -467,7 +492,7 @@ class TestSeasonRoutes:
         client.put(
             f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}"
             f"/farmlands/{main.number}",
-            json={"crop": "Wheat"},
+            json={"crop": "WHEAT"},
         )
 
         result = client.get(
@@ -479,5 +504,5 @@ class TestSeasonRoutes:
         assert metrics["total_area_ha"] == pytest.approx(35.0)
         assert metrics["farmed_area_ha"] == pytest.approx(35.0)
         assert metrics["crop_split"] == [
-            {"crop": "Wheat", "area_ha": pytest.approx(35.0), "percent": 100.0}
+            {"crop": "WHEAT", "area_ha": pytest.approx(35.0), "percent": 100.0}
         ]

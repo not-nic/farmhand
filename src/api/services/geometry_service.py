@@ -20,8 +20,8 @@ def merged_outline(polygons: list[list[list[float]]]) -> list[list[list[float]]]
     """
     Merge a group of farmland polygons into their true outer boundary,
     closing slivers and small gaps between neighbours.
-    :param polygons: each farmland's coordinates, as a list of [x, y] points.
-    :return: a list of rings (one per resulting polygon's exterior), each a
+    :param polygons: Each farmland's coordinates, as a list of [x, y] points.
+    :return: A list of rings (one per resulting polygon's exterior), each a
         list of [x, y] points, or None if no polygon was valid.
     """
     geometries = [
@@ -52,8 +52,8 @@ def merged_outline(polygons: list[list[list[float]]]) -> list[list[list[float]]]
 def _valid_polygon(points: list[list[float]]) -> BaseGeometry | None:
     """
     Build a valid polygonal geometry from a farmland's raw coordinates.
-    :param points: the farmland's coordinates, as a list of [x, y] points.
-    :return: a valid Polygon/MultiPolygon, or None if it can't be built.
+    :param points: The farmland's coordinates, as a list of [x, y] points.
+    :return: A valid Polygon/MultiPolygon, or None if it can't be built.
     """
     if not points or len(points) < 3:
         return None
@@ -73,8 +73,8 @@ def _polygonal(geometry: BaseGeometry) -> BaseGeometry | None:
     """
     Reduce a geometry to its polygonal parts, dropping any point/line parts
     that can appear in a `make_valid` result.
-    :param geometry: the geometry to reduce.
-    :return: a Polygon/MultiPolygon, or None if it has no polygonal part.
+    :param geometry: The geometry to reduce.
+    :return: A Polygon/MultiPolygon, or None if it has no polygonal part.
     """
     if geometry.geom_type in ("Polygon", "MultiPolygon"):
         return geometry
@@ -91,8 +91,8 @@ def _exterior_ring(polygon: Polygon) -> list[list[float]]:
     """
     Get a polygon's exterior ring as a list of points, without the duplicated
     closing point.
-    :param polygon: the polygon to read.
-    :return: a list of [x, y] points.
+    :param polygon: The polygon to read.
+    :return: A list of [x, y] points.
     """
     coords = list(polygon.exterior.coords)
     if len(coords) > 1 and coords[0] == coords[-1]:

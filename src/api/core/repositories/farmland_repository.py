@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, selectinload
 from src.api.constants import FarmTypes
 from src.api.core.db.models.farmlands import BaseGameFarmlandState, Farmland, PrecisionFarmlandState
 from src.api.core.repositories import Repository
+from src.api.core.schema.maps.maps import MapFarmlandModel
 
 
 class FarmlandRepository(Repository[Farmland]):
@@ -34,6 +35,21 @@ class FarmlandRepository(Repository[Farmland]):
             .options(selectinload(Farmland.members), selectinload(Farmland.combined_into))
         )
         return self.db.execute(stmt).scalars().first()
+
+    def get_by_numbers(self, farm_id: UUID, numbers: set[int]) -> list[Farmland]:
+        """
+        Get a farm's farmlands matching any of the given numbers.
+        :param farm_id: (UUID) the id of the farm.
+        :param numbers: (set[int]) the farmland numbers to fetch.
+        :return: (list[Farmland]) the matching farmlands, ordered by number.
+        """
+        stmt = (
+            select(Farmland)
+            .where(and_(Farmland.number.in_(numbers), Farmland.farm_id == farm_id))
+            .options(selectinload(Farmland.members), selectinload(Farmland.combined_into))
+            .order_by(Farmland.number)
+        )
+        return list(self.db.execute(stmt).scalars().all())
 
     def get_all_for_farm(self, farm_id: UUID, owned: bool | None = None) -> list[Farmland]:
         """
@@ -89,27 +105,27 @@ class FarmlandRepository(Repository[Farmland]):
         self.db.commit()
         return farmland
 
-    def bulk_create_snapshot(
-        self, farm_id: UUID, farm_type: FarmTypes, farmlands: list[dict]
+    def create_from_map(
+        self, farm_id: UUID, farm_type: FarmTypes, farmlands: list[MapFarmlandModel]
     ) -> list[Farmland]:
         """
-        Bulk create farmlands (and their matching work-state subrows) for a farm,
-        as part of the farm creation snapshot import. All inserts happen in a
-        single transaction.
+        Create a farm's farmlands (and their work-state subrows) from its map,
+        without committing.
+
         :param farm_id: The id of the farm the farmlands belong to.
         :param farm_type: The type of farm, used to decide which state subrow to create.
-        :param farmlands: A list of farmland attribute dicts (number, size_ha, price_per_ha etc).
+        :param farmlands: The data-api farmlands to copy.
         :return: The newly created farmland objects.
         """
         created: list[Farmland] = []
 
-        for data in farmlands:
-            farmland = Farmland(farm_id=farm_id, **data)
+        for map_farmland in farmlands:
+            farmland = Farmland(
+                farm_id=farm_id, owned=map_farmland.starting, **map_farmland.model_dump()
+            )
             self.db.add(farmland)
             created.append(farmland)
 
-        # flush (without committing) so each farmland gets its generated id,
-        # which the state subrows need as their own primary key / FK.
         self.db.flush()
 
         for farmland in created:
@@ -118,9 +134,34 @@ class FarmlandRepository(Repository[Farmland]):
             elif farm_type == FarmTypes.PRECISION_FARMING:
                 self.db.add(PrecisionFarmlandState(id=farmland.id))
 
-        self.db.commit()
-
-        for farmland in created:
-            self.db.refresh(farmland)
+        self.db.flush()
 
         return created
+
+    @staticmethod
+    def combine(main_farmland: Farmland, members: list[Farmland]) -> Farmland:
+        """
+        Link member farmlands to a main farmland, without committing.
+
+        :param main_farmland: (Farmland) the farmland the members are combined into.
+        :param members: (list[Farmland]) the farmlands to combine in.
+        :return: (Farmland) the main farmland.
+        """
+        for member in members:
+            member.combined_into = main_farmland
+
+        return main_farmland
+
+    @staticmethod
+    def uncombine(main_farmland: Farmland, members: list[Farmland]) -> Farmland:
+        """
+        Release member farmlands from a main farmland, without committing.
+
+        :param main_farmland: (Farmland) the main farmland to release members from.
+        :param members: (list[Farmland]) the member farmlands to release.
+        :return: (Farmland) the main farmland.
+        """
+        for member in members:
+            member.combined_into = None
+
+        return main_farmland

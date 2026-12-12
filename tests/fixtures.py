@@ -9,17 +9,20 @@ from decimal import Decimal
 import pytest
 
 from src.api.constants import FarmTypes, FertilizerStates, SeasonStatus, TaskBoardKind, WeedStates
+from src.api.core.db.models.crops import Crop
 from src.api.core.db.models.farmlands import BaseGameFarmlandState, Farmland, PrecisionFarmlandState
 from src.api.core.db.models.farms import Farm
 from src.api.core.db.models.seasons import Season, SeasonFarmland
 from src.api.core.db.models.tasks import TaskBoard
 from src.api.core.repositories import (
+    CropRepository,
     FarmlandRepository,
     FarmRepository,
     Repository,
     SeasonFarmlandRepository,
     SeasonRepository,
 )
+from src.api.core.schema.maps.maps import MapCropModel
 from src.api.services.task_board_service import TaskBoardService
 from src.api.services.tasks_service import TaskService
 from tests.utils import seed_default_boards
@@ -64,6 +67,107 @@ def farm(farms) -> Farm:
     :return: (Farm) a farm
     """
     return farms[0]
+
+
+@pytest.fixture
+def farm_crops(farms, db) -> list[Crop]:
+    """
+    Fixture seeding a base set of crops (Wheat, Barley, Maize, Oilseed Radish)
+    on the base game farm, mirroring what creating a farm from a map (or the
+    default crops fallback) would create.
+    :param farms: farms fixture.
+    :param db: database session fixture.
+    :return: a list of crops.
+    """
+    crop_repository = CropRepository(db)
+    crops = crop_repository.create_from_map(
+        farm_id=farms[0].id,
+        crops=[
+            MapCropModel(**crop)
+            for crop in [
+                {
+                    "fruit_type": "WHEAT",
+                    "name": "Wheat",
+                    "yield_liters_per_sqm": 0.89,
+                    "seed_liters_per_sqm": 0.05,
+                    "nitrogen_per_kg_ha": 200.0,
+                    "price_per_liter": 0.377,
+                    "root_crop": True,
+                    "needs_rolling": False,
+                    "planted_in": ["September", "October"],
+                    "harvested_in": ["July", "August", "September"],
+                    "nitrogen_targets": {
+                        "loamy_sand": 140,
+                        "sandy_loam": 180,
+                        "loam": 200,
+                        "silty_clay": 160,
+                    },
+                    "yield_potential": {
+                        "loamy_sand": 0.8,
+                        "sandy_loam": 1.0,
+                        "loam": 1.25,
+                        "silty_clay": 0.9,
+                    },
+                },
+                {
+                    "fruit_type": "BARLEY",
+                    "name": "Barley",
+                    "yield_liters_per_sqm": 0.96,
+                    "seed_liters_per_sqm": 0.05,
+                    "nitrogen_per_kg_ha": 200.0,
+                    "price_per_liter": 0.313,
+                    "root_crop": True,
+                    "needs_rolling": False,
+                    "planted_in": ["September", "October"],
+                    "harvested_in": ["June", "July"],
+                },
+                {
+                    "fruit_type": "MAIZE",
+                    "name": "Maize",
+                    "yield_liters_per_sqm": 0.92,
+                    "seed_liters_per_sqm": 0.04,
+                    "nitrogen_per_kg_ha": 200.0,
+                    "price_per_liter": 0.808,
+                    "root_crop": True,
+                    "needs_rolling": False,
+                    "planted_in": ["April", "May"],
+                    "harvested_in": ["October", "November"],
+                },
+                {
+                    "fruit_type": "OILSEED_RADISH",
+                    "name": "Oilseed Radish",
+                    "yield_liters_per_sqm": 0,
+                    "seed_liters_per_sqm": 0.03,
+                    "nitrogen_per_kg_ha": 0.0,
+                    "price_per_liter": 0.0,
+                    "root_crop": False,
+                    "needs_rolling": False,
+                    "planted_in": [
+                        "March",
+                        "April",
+                        "May",
+                        "June",
+                        "July",
+                        "August",
+                        "September",
+                        "October",
+                    ],
+                    "harvested_in": [
+                        "March",
+                        "April",
+                        "May",
+                        "June",
+                        "July",
+                        "August",
+                        "September",
+                        "October",
+                    ],
+                },
+            ]
+        ],
+    )
+    crop_repository.save()
+    return crops
 
 
 @pytest.fixture
@@ -121,10 +225,118 @@ def mock_map_response(httpserver):
                 "area_types": {"farmland": 40.0, "forest": 60.0},
             },
         ],
+        "crops": [
+            {
+                "fruit_type": "WHEAT",
+                "name": "Wheat",
+                "color": "#d9c04f",
+                "yield_liters_per_sqm": 0.89,
+                "seed_liters_per_sqm": 0.05,
+                "price_per_liter": 0.377,
+                "needs_rolling": False,
+                "root_crop": True,
+                "planted_in": ["September", "October"],
+                "harvested_in": ["July", "August", "September"],
+                "nitrogen_targets": {"loam": 200.0},
+                "yield_potential": {"loam": 1.25},
+                "nitrogen_per_kg_ha": 200.0,
+            },
+            {
+                "fruit_type": "BARLEY",
+                "name": "Barley",
+                "color": None,
+                "yield_liters_per_sqm": 0.96,
+                "seed_liters_per_sqm": 0.05,
+                "price_per_liter": None,
+                "needs_rolling": True,
+                "root_crop": False,
+                "planted_in": ["September", "October"],
+                "harvested_in": ["June", "July"],
+            },
+        ],
     }
 
     httpserver.expect_request(f"/maps/{mock_id}", method="GET").respond_with_json(
         mock_response, status=200
+    )
+
+    return httpserver, mock_response
+
+
+@pytest.fixture
+def mock_map_response_without_crops(httpserver):
+    """
+    Fixture providing a data-api 'GET /maps/{id}' response with no resolved
+    crops, plus a 'GET /crops' default crops response, used to test that farm
+    creation falls back to all default crops.
+    :param httpserver: pytest-httpserver fixture.
+    :return: (tuple) of the httpserver instance and the raw mock map response.
+    """
+    mock_id = 654321
+    mock_response = {
+        "id": mock_id,
+        "name": "no-crops-map",
+        "category": "European Maps",
+        "author": "Simon Pegg",
+        "release_date": str(datetime.date(year=2025, month=3, day=11)),
+        "version": "1.0.0.0",
+        "width": 1024,
+        "height": 1024,
+        "assets": [],
+        "farmlands": [
+            {
+                "number": 1,
+                "price_per_ha": 1000.0,
+                "price_scale": 1.0,
+                "default": True,
+                "size_ha": 10.0,
+                "coordinates": [[0, 0], [10, 0], [10, 10], [0, 10]],
+                "soil_types": {"loam": 100.0},
+                "area_types": {"farmland": 100.0},
+            },
+        ],
+        "crops": [],
+    }
+
+    httpserver.expect_request(f"/maps/{mock_id}", method="GET").respond_with_json(
+        mock_response, status=200
+    )
+    httpserver.expect_request("/crops", method="GET").respond_with_json(
+        [
+            {
+                "fruit_type": "WHEAT",
+                "name": "Wheat",
+                "color": None,
+                "yield_liters_per_sqm": 0.89,
+                "seed_liters_per_sqm": 0.05,
+                "price_per_liter": 0.377,
+                "needs_rolling": False,
+                "root_crop": True,
+                "planted_in": ["September", "October"],
+                "harvested_in": ["July", "August", "September"],
+                "nitrogen_targets": None,
+                "yield_potential": None,
+                "nitrogen_per_kg_ha": 200.0,
+                "default_crop": True,
+            },
+            {
+                "fruit_type": "ONION",
+                "name": "Onions",
+                "color": None,
+                "yield_liters_per_sqm": 0.5,
+                "seed_liters_per_sqm": 0.05,
+                "price_per_liter": 0.1,
+                "needs_rolling": False,
+                "root_crop": False,
+                "planted_in": ["May"],
+                "harvested_in": ["September"],
+                "nitrogen_targets": None,
+                "yield_potential": None,
+                "nitrogen_per_kg_ha": None,
+                "default_crop": False,
+            },
+        ],
+        status=200,
     )
 
     return httpserver, mock_response
@@ -316,7 +528,8 @@ def active_season(farms, base_game_farmlands, db) -> Season:
     )
 
     owned_ids = [farmland.id for farmland in base_game_farmlands if farmland.owned]
-    season_farmland_repository.bulk_create_cards(season.id, owned_ids)
+    season_farmland_repository.create_season_cards(season.id, owned_ids)
+    season_farmland_repository.save()
 
     return season
 

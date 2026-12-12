@@ -8,15 +8,15 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from src.api.constants import Difficulty, FarmTypes, SeasonStatus
-from src.api.core.db.models import Farm, User
+from src.api.core.db.models import Farm, Season, User
 from src.api.core.repositories import (
+    CropRepository,
     FarmlandRepository,
     FarmRepository,
     SeasonFarmlandRepository,
     SeasonRepository,
 )
 from src.api.core.schema.farms import FarmMetricsResponse
-from src.api.core.schema.maps.maps import MapFarmlandModel
 from src.api.services.data_service import DataApiService
 from src.api.utils import possessive
 
@@ -27,11 +27,11 @@ class FarmService:
     """
 
     def __init__(self, db: Session) -> None:
-        self.db = db
-        self.farm_repository = FarmRepository(self.db)
-        self.farmland_repository = FarmlandRepository(self.db)
-        self.season_repository = SeasonRepository(self.db)
-        self.season_farmland_repository = SeasonFarmlandRepository(self.db)
+        self.farm_repository = FarmRepository(db)
+        self.farmland_repository = FarmlandRepository(db)
+        self.crop_repository = CropRepository(db)
+        self.season_repository = SeasonRepository(db)
+        self.season_farmland_repository = SeasonFarmlandRepository(db)
         self.data_service = DataApiService()
 
     async def create_farm(
@@ -44,75 +44,59 @@ class FarmService:
         description: str | None = None,
     ) -> Farm:
         """
-        Create a farm, copying in its map's details and farmlands from the data-api.
-        :param map_id: The id of the map from the ModHub
-        :param farm_type: The type of farm to create (base, pf)
-        :param difficulty: The economic difficulty of the Farm (Easy, Medium, Hard)
-        :param user: A User object.
-        :param name: An optional user-supplied farm name, falls back to an auto-generated one.
-        :param description: An optional user-supplied description, falls back to an auto-generated one.
-        :returns: The created farm.
+        Create a farm, copying in its map's farmlands and crops from the data-api.
+
+        :param map_id: (int) the id of the map from the ModHub
+        :param farm_type: (FarmTypes) the type of farm to create (base, pf)
+        :param difficulty: (Difficulty) the economic difficulty of the farm (easy, medium, hard)
+        :param user: (User) the user who will own the farm
+        :param name: (str | None) an optional user-supplied farm name, falls back to
+            an auto-generated one
+        :param description: (str | None) an optional user-supplied description, falls
+            back to an auto-generated one
+        :return: (Farm) the created farm
         """
         map_obj = await self.data_service.get_map_by_id(map_id)
 
         if not map_obj:
             raise ValueError("Map not found.")
 
-        farm = Farm(
-            name=name or f"{map_obj.name} Farm",
-            description=description
-            or f"{possessive(user.username)} new farm on {map_obj.name}-{map_obj.version}",
-            map_name=map_obj.name,
-            map_id=map_obj.id,
-            map_category=map_obj.category,
-            map_width=map_obj.width,
-            map_height=map_obj.height,
-            map_overview_uri=map_obj.asset_uri("overview"),
-            map_icon_uri=map_obj.asset_uri("icon"),
-            owner_id=user.id,
-            farm_type=farm_type,
-            difficulty=difficulty,
-        )
-        self.db.add(farm)
-        self.db.flush()
-
-        farmlands = self.farmland_repository.bulk_create_snapshot(
-            farm_id=farm.id,
-            farm_type=farm_type,
-            farmlands=[self._map_farmland_to_snapshot(farmland) for farmland in map_obj.farmlands],
+        farm = self.farm_repository.add(
+            Farm(
+                name=name or f"{map_obj.name} Farm",
+                description=description
+                or f"{possessive(user.username)} new farm on {map_obj.name}-{map_obj.version}",
+                map_name=map_obj.name,
+                map_id=map_obj.id,
+                map_category=map_obj.category,
+                map_width=map_obj.width,
+                map_height=map_obj.height,
+                map_overview_uri=map_obj.asset_uri("overview"),
+                map_icon_uri=map_obj.asset_uri("icon"),
+                owner_id=user.id,
+                farm_type=farm_type,
+                difficulty=difficulty,
+            )
         )
 
-        season = self.season_repository.create(
+        farmlands = self.farmland_repository.create_from_map(
             farm_id=farm.id,
-            number=1,
-            status=SeasonStatus.ACTIVE,
-            started_at=datetime.now(),
+            farm_type=farm_type,
+            farmlands=map_obj.farmlands,
+        )
+
+        crops = map_obj.crops or await self.data_service.get_crops()
+        self.crop_repository.create_from_map(farm_id=farm.id, crops=crops)
+
+        season = self.season_repository.add(
+            Season(farm_id=farm.id, number=1, status=SeasonStatus.ACTIVE, started_at=datetime.now())
         )
         owned_farmland_ids = [farmland.id for farmland in farmlands if farmland.owned]
         if owned_farmland_ids:
-            self.season_farmland_repository.bulk_create_cards(season.id, owned_farmland_ids)
+            self.season_farmland_repository.create_season_cards(season.id, owned_farmland_ids)
 
-        self.db.refresh(farm)
+        self.farm_repository.save()
         return farm
-
-    @staticmethod
-    def _map_farmland_to_snapshot(farmland: MapFarmlandModel) -> dict:
-        """
-        Convert a data-api farmland into Farmland attributes.
-        :param farmland: the farmland data returned by the data-api.
-        :return: a dict of Farmland attributes.
-        """
-        return {
-            "number": farmland.number,
-            "size_ha": farmland.size_ha,
-            "price_per_ha": farmland.price_per_ha,
-            "price_scale": farmland.price_scale,
-            "starting": farmland.default,
-            "owned": farmland.default,
-            "coordinates": farmland.coordinates,
-            "soil_types": farmland.soil_types,
-            "area_types": farmland.area_types,
-        }
 
     def update_farm(
         self,

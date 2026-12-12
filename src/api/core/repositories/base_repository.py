@@ -29,6 +29,17 @@ class Repository[T: DeclarativeBase]:
         """
         return self.db.query(self.model).all()
 
+    def add(self, obj: T) -> T:
+        """
+        Add an object to the session and flush, without committing.
+
+        :param obj: (T) the object to add.
+        :return: (T) the added object, with its generated id populated.
+        """
+        self.db.add(obj)
+        self.db.flush()
+        return obj
+
     def create(self, **kwargs) -> T:
         """
         Create an object in the specified DB table
@@ -68,6 +79,13 @@ class Repository[T: DeclarativeBase]:
             setattr(obj, key, value)
         self.db.commit()
         return obj
+
+    def save(self) -> None:
+        """
+        Commit the current session, so a service can commit several
+        repository operations together, once, at the end of a write.
+        """
+        self.db.commit()
 
     @staticmethod
     def to_dict(obj: DeclarativeBase) -> dict:

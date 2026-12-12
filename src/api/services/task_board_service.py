@@ -189,10 +189,9 @@ class TaskBoardService:
         :param season_id: only tasks linked to this season.
         :return: the board detail response model.
         """
-        tasks = self.task_repository.filter_tasks(
-            list(board.tasks), farmland_id=farmland_id, season_id=season_id
+        tasks = self.task_repository.get_tasks(
+            board_id=board.id, farmland_id=farmland_id, season_id=season_id
         )
-        tasks = sorted(tasks, key=lambda task: (task.column.position, task.position))
 
         return TaskBoardDetailResponse(
             **TaskBoardResponse.model_validate(board).model_dump(),

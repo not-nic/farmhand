@@ -4,58 +4,212 @@ Crop Service Unit Tests.
 
 import pytest
 
-from src.api.core.repositories import CropRepository
+from src.api.constants import CropOrigin
+from src.api.core.repositories import SeasonFarmlandRepository
+from src.api.core.schema.crops import CropCreateRequest, CropUpdate
 from src.api.services.crop_service import CropService
-from tests.utils import crop_data
 
 
-@pytest.mark.asyncio
 class TestCropService:
-    async def test_load_crops(self, db, mock_crop_data):
+    @pytest.mark.parametrize(
+        "name, expected_fruit_type",
+        [
+            ("Wheat", "WHEAT"),
+            ("Oilseed Radish", "OILSEED_RADISH"),
+            ("  Sugar-Beet!!  ", "SUGAR_BEET"),
+        ],
+    )
+    def test_derive_fruit_type(self, name, expected_fruit_type):
         """
-        Test loading the crops into the database and assert the amount in the database
-        as the total crops in the drop_data.
-        :param db: database fixture
+        Test that a fruit type is derived from a crop name: upper-case, with
+        runs of non-alphanumeric characters collapsed to '_' and stripped.
         """
+        assert CropService.derive_fruit_type(name) == expected_fruit_type
 
-        crop_service = CropService(db)
-        crop_repository = CropRepository(db)
-        await crop_service.load_crops()
-        assert len(crop_repository.all()) == len(crop_data())
-
-    async def test_load_crops_includes_precision_farming_targets(self, db, mock_crop_data):
+    def test_get_crops_returns_a_farms_crops_ordered_by_name(self, db, farm_crops, farm):
         """
-        Test that a crop's Precision Farming nitrogen_targets/yield_potential
-        are persisted when present in the crop data.
+        Test that a farm's crops are returned ordered by name.
         """
-        crop_repository = CropRepository(db)
-        wheat = crop_repository.get_by_type("Wheat")
+        crops = CropService(db).get_crops(farm.id)
 
-        assert wheat.nitrogen_targets == {
-            "loamy_sand": 140,
-            "sandy_loam": 180,
-            "loam": 200,
-            "silty_clay": 160,
-        }
-        assert wheat.yield_potential == {
-            "loamy_sand": 0.8,
-            "sandy_loam": 1.0,
-            "loam": 1.25,
-            "silty_clay": 0.9,
-        }
+        assert [crop.name for crop in crops] == sorted(crop.name for crop in farm_crops)
 
-    async def test_load_crops_updates_existing_rows(self, db, mock_crop_data):
+    def test_get_crop_by_fruit_type_is_case_insensitive(self, db, farm_crops, farm):
         """
-        Test that re-loading crop data updates existing rows rather than only
-        inserting newly-seen ones.
+        Test that a crop can be retrieved by its fruit type, ignoring case.
         """
-        crop_service = CropService(db)
-        crop_repository = CropRepository(db)
+        crop = CropService(db).get_crop_by_fruit_type(farm.id, "wheat")
+        assert crop.fruit_type == "WHEAT"
 
-        wheat_id_before = crop_repository.get_by_type("Wheat").id
-        total_before = len(crop_repository.all())
+    def test_get_crop_by_fruit_type_that_does_not_exist_raises(self, db, farm_crops, farm):
+        """
+        Test that an unknown fruit type raises a ValueError.
+        """
+        with pytest.raises(ValueError):
+            CropService(db).get_crop_by_fruit_type(farm.id, "not-a-crop")
 
-        await crop_service.load_crops()
+    def test_create_custom_crop(self, db, farm_crops, farm):
+        """
+        Test creating a custom crop derives its fruit type and sets its origin.
+        """
+        request = CropCreateRequest(
+            name="Sugar Beet",
+            yield_per_ha=6000.0,
+            seed_liters_per_ha=100.0,
+            root_crop=True,
+            needs_rolling=False,
+            planted_in=["April"],
+            harvested_in=["October"],
+        )
 
-        assert len(crop_repository.all()) == total_before
-        assert crop_repository.get_by_type("Wheat").id == wheat_id_before
+        crop = CropService(db).create_custom_crop(farm.id, request)
+
+        assert crop.fruit_type == "SUGAR_BEET"
+        assert crop.origin == CropOrigin.CUSTOM
+        assert crop.farm_id == farm.id
+
+    def test_create_custom_crop_with_a_duplicate_derived_fruit_type_raises(
+        self, db, farm_crops, farm
+    ):
+        """
+        Test that creating a custom crop that derives to an existing fruit
+        type raises a ValueError.
+        """
+        request = CropCreateRequest(
+            name="wheat",
+            yield_per_ha=100.0,
+            seed_liters_per_ha=10.0,
+            root_crop=False,
+            needs_rolling=False,
+            planted_in=["April"],
+            harvested_in=["October"],
+        )
+
+        with pytest.raises(ValueError):
+            CropService(db).create_custom_crop(farm.id, request)
+
+    def test_create_custom_crop_with_a_duplicate_name_raises(self, db, farm_crops, farm):
+        """
+        Test that creating a custom crop named the same as an existing crop,
+        case-insensitively, raises a ValueError.
+        """
+        request = CropCreateRequest(
+            name="WHEAT",
+            yield_per_ha=100.0,
+            seed_liters_per_ha=10.0,
+            root_crop=False,
+            needs_rolling=False,
+            planted_in=["April"],
+            harvested_in=["October"],
+        )
+
+        with pytest.raises(ValueError):
+            CropService(db).create_custom_crop(farm.id, request)
+
+    def test_create_custom_crop_with_a_name_clash_but_different_fruit_type_raises(
+        self, db, farm_crops, farm
+    ):
+        """
+        Test that a name clash is still caught even when the derived fruit
+        type doesn't clash, e.g. a map crop whose stored fruit type (its own
+        canonical key) doesn't match a plain derivation of its name.
+        """
+        service = CropService(db)
+        service.crop_repository.create(
+            farm_id=farm.id,
+            fruit_type="CANONICAL_KEY",
+            name="Clashing Name",
+            origin=CropOrigin.MAP,
+            yield_per_ha=100.0,
+            seed_liters_per_ha=10.0,
+            root_crop=False,
+            needs_rolling=False,
+            planted_in=["April"],
+            harvested_in=["October"],
+        )
+
+        request = CropCreateRequest(
+            name="Clashing Name",
+            yield_per_ha=100.0,
+            seed_liters_per_ha=10.0,
+            root_crop=False,
+            needs_rolling=False,
+            planted_in=["April"],
+            harvested_in=["October"],
+        )
+
+        with pytest.raises(ValueError):
+            service.create_custom_crop(farm.id, request)
+
+    def test_update_crop(self, db, farm_crops, farm):
+        """
+        Test that a crop's values can be partially updated.
+        """
+        crop = next(crop for crop in farm_crops if crop.fruit_type == "WHEAT")
+
+        updated = CropService(db).update_crop(crop, CropUpdate(yield_per_ha=9999.0))
+
+        assert updated.yield_per_ha == 9999.0
+        assert updated.fruit_type == "WHEAT"
+
+    def test_update_crop_name_clashing_with_another_crop_raises(self, db, farm_crops, farm):
+        """
+        Test that updating a crop's name to clash with another of the farm's
+        crops, case-insensitively, raises a ValueError.
+        """
+        crop = next(crop for crop in farm_crops if crop.fruit_type == "WHEAT")
+
+        with pytest.raises(ValueError):
+            CropService(db).update_crop(crop, CropUpdate(name="barley"))
+
+    def test_delete_custom_crop(self, db, farm_crops, farm):
+        """
+        Test that a custom crop with no cards using it can be deleted.
+        """
+        request = CropCreateRequest(
+            name="Test Crop",
+            yield_per_ha=100.0,
+            seed_liters_per_ha=10.0,
+            root_crop=False,
+            needs_rolling=False,
+            planted_in=["April"],
+            harvested_in=["October"],
+        )
+        service = CropService(db)
+        crop = service.create_custom_crop(farm.id, request)
+
+        service.delete_crop(crop)
+
+        with pytest.raises(ValueError):
+            service.get_crop_by_fruit_type(farm.id, "TEST_CROP")
+
+    def test_delete_a_map_crop_raises(self, db, farm_crops, farm):
+        """
+        Test that deleting a map-origin crop raises a ValueError.
+        """
+        crop = next(crop for crop in farm_crops if crop.fruit_type == "WHEAT")
+
+        with pytest.raises(ValueError):
+            CropService(db).delete_crop(crop)
+
+    def test_delete_a_crop_in_use_raises(self, db, farm_crops, farm, active_season):
+        """
+        Test that deleting a custom crop used by a season card raises a ValueError.
+        """
+        request = CropCreateRequest(
+            name="Used Crop",
+            yield_per_ha=100.0,
+            seed_liters_per_ha=10.0,
+            root_crop=False,
+            needs_rolling=False,
+            planted_in=["April"],
+            harvested_in=["October"],
+        )
+        service = CropService(db)
+        crop = service.create_custom_crop(farm.id, request)
+
+        card = SeasonFarmlandRepository(db).get_all_for_season(active_season.id)[0]
+        SeasonFarmlandRepository(db).update(card, crop_id=crop.id)
+
+        with pytest.raises(ValueError):
+            service.delete_crop(crop)

@@ -145,7 +145,7 @@ class TestTaskService:
         tasks = task_service.get_tasks(farm, filter_by="incomplete")
         assert len(tasks) == 2
 
-    def test_filter_tasks_by_board_id(self, db, farm, tasks, general_board):
+    def test_get_tasks_filtered_by_board_id(self, db, farm, tasks, general_board):
         """
         Test that tasks can be filtered by board_id.
         """

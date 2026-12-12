@@ -5,7 +5,7 @@ Metrics Service Unit Tests.
 import pytest
 
 from src.api.constants import Difficulty, FertilizerTypes, FSData, SoilTypes
-from src.api.core.repositories import CropRepository, FarmlandRepository
+from src.api.core.repositories import FarmlandRepository
 from src.api.services.metrics import MetricService
 from src.api.services.metrics.utils import (
     calculate_fertilizer_kg,
@@ -14,17 +14,17 @@ from src.api.services.metrics.utils import (
 
 
 @pytest.mark.asyncio
-@pytest.mark.usefixtures("db", "unit_test_user", "mock_crop_data")
+@pytest.mark.usefixtures("db", "unit_test_user")
 class TestMetricService:
     @pytest.fixture
-    def valid_crop(self, db):
+    def valid_crop(self, farm_crops):
         """Fixture of a normal valid crop (Wheat)."""
-        return CropRepository(db).get_by_id(1)
+        return next(crop for crop in farm_crops if crop.fruit_type == "WHEAT")
 
     @pytest.fixture
-    def edge_case_crop(self, db):
+    def edge_case_crop(self, farm_crops):
         """Fixture of an edge case crop (one with 0 base yield / 0 nitrogen)."""
-        return CropRepository(db).get_by_id(4)
+        return next(crop for crop in farm_crops if crop.fruit_type == "OILSEED_RADISH")
 
     @pytest.fixture
     def farmland_repository(self, db):
@@ -137,7 +137,7 @@ class TestMetricService:
             base_game_farmland, farmland_yield, valid_crop
         )
 
-        expected_value = (farmland_yield * valid_crop.price) * expected_multiplier
+        expected_value = (farmland_yield * valid_crop.price_per_liter) * expected_multiplier
 
         assert actual_value == expected_value
 
@@ -152,23 +152,25 @@ class TestMetricService:
         metrics_service = MetricService(db)
 
         result = await metrics_service.calculate_seed_usage(base_game_farmland, valid_crop)
-        expected_seed_usage = valid_crop.seeds_per_ha * float(base_game_farmland.size_ha)
+        expected_seed_usage = valid_crop.seed_liters_per_ha * float(base_game_farmland.size_ha)
 
         assert result == expected_seed_usage
 
-    async def test_calculate_seed_usage_for_a_different_crop(self, db, base_game_farmland):
+    async def test_calculate_seed_usage_for_a_different_crop(
+        self, db, base_game_farmland, farm_crops
+    ):
         """
         Test that when the seed usage is calculated for a farmland
         and a different crop the correct result is returned.
         :param base_game_farmland: base game farmland fixture.
+        :param farm_crops: farm crops fixture.
         """
 
         metrics_service = MetricService(db)
-        crop_repository = CropRepository(db)
 
-        other_crop = crop_repository.get_by_type("Maize")
+        other_crop = next(crop for crop in farm_crops if crop.fruit_type == "MAIZE")
         result = await metrics_service.calculate_seed_usage(base_game_farmland, other_crop)
-        expected_seed_usage = other_crop.seeds_per_ha * float(base_game_farmland.size_ha)
+        expected_seed_usage = other_crop.seed_liters_per_ha * float(base_game_farmland.size_ha)
 
         assert result == expected_seed_usage
 

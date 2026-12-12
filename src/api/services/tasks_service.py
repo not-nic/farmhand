@@ -55,18 +55,19 @@ class TaskService:
         :return: List of Tasks.
         """
         logger.info(
-            f"[Task Service]: Retrieving tasks for farm: '{farm.id}' - filtered by: {filter_by}"
+            "[Task Service]: Retrieving tasks for farm: '%s' - filtered by: %s",
+            farm.id,
+            filter_by,
         )
 
-        tasks = list(farm.tasks)
+        completed = {"complete": True, "incomplete": False}.get(filter_by.lower())
 
-        if filter_by.lower() == "complete":
-            tasks = [task for task in tasks if task.completed]
-        elif filter_by.lower() == "incomplete":
-            tasks = [task for task in tasks if not task.completed]
-
-        return self.task_repository.filter_tasks(
-            tasks, farmland_id=farmland_id, season_id=season_id, board_id=board_id
+        return self.task_repository.get_tasks(
+            farm_id=farm.id,
+            board_id=board_id,
+            farmland_id=farmland_id,
+            season_id=season_id,
+            completed=completed,
         )
 
     def create_task(
@@ -92,7 +93,7 @@ class TaskService:
         :raises: TaskReferenceNotFoundError / TaskReferenceMismatchError if any
         reference doesn't exist or belongs to a different farm/board.
         """
-        logger.info(f"[Task Service]: Creating new task for farm: '{farm_id}'...")
+        logger.info("[Task Service]: Creating new task for farm: '%s'...", farm_id)
 
         self._check_task_length(content)
         self._validate_references(
@@ -127,7 +128,7 @@ class TaskService:
         :param task_id: (uuid) the ID of the task.
         :return: (Task) if it exists.
         """
-        logger.info(f"[Task Service]: Getting Task: '{task_id}'")
+        logger.info("[Task Service]: Getting Task: '%s'", task_id)
         return self.task_repository.get_by_id(task_id)
 
     def delete_task(self, task: Task) -> None:
@@ -135,7 +136,7 @@ class TaskService:
         Delete a task by its UUID.
         :param task: (uuid) the Task object.
         """
-        logger.info(f"[Task Service]: Deleting Task: '{task.id}'")
+        logger.info("[Task Service]: Deleting Task: '%s'", task.id)
         self.task_repository.delete(task)
 
     def update_task(
@@ -165,7 +166,7 @@ class TaskService:
             update_fields["season_id"] = season_id
 
         if update_fields:
-            logger.info(f"[Task Service]: Updating Task: '{task.id}' with new content or status.")
+            logger.info("[Task Service]: Updating Task: '%s' with new content or status.", task.id)
             self.task_repository.update(obj=task, **update_fields)
 
     def move_task(self, task: Task, column_id: UUID, position: int) -> None:

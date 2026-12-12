@@ -60,11 +60,11 @@ class SeasonFarmlandRepository(Repository[SeasonFarmland]):
     def get_crop_history_for_farm(self, farm_id: UUID) -> list[Row]:
         """
         Get every season farmland card with a crop assigned for a farm, joined
-        with its season, farmland and crop, ordered by season number then
-        farmland number. Cards without a crop are excluded by the inner join.
-        :param farm_id: the id of the farm.
-        :return: a list of rows with season_number, farmland_number,
-        farmland_name, crop and field_size_ha columns.
+        with its season, farmland, and crop, ordered by season number then
+        farmland number. The inner join excludes cards without a crop.
+        :param farm_id: The id of the farm.
+        :return: (list) of season numbers, the farmland, the farmland name, crop types,
+        and the field size.
         """
         member = aliased(Farmland)
         members_size_ha = (
@@ -79,7 +79,7 @@ class SeasonFarmlandRepository(Repository[SeasonFarmland]):
                 Season.number.label("season_number"),
                 Farmland.number.label("farmland_number"),
                 Farmland.name.label("farmland_name"),
-                Crop.type.label("crop"),
+                Crop.fruit_type.label("crop"),
                 (func.coalesce(Farmland.size_ha, 0) + members_size_ha).label("field_size_ha"),
             )
             .select_from(SeasonFarmland)
@@ -91,21 +91,54 @@ class SeasonFarmlandRepository(Repository[SeasonFarmland]):
         )
         return list(self.db.execute(stmt).all())
 
-    def bulk_create_cards(self, season_id: UUID, farmland_ids: list[UUID]) -> list[SeasonFarmland]:
+    def count_for_crop(self, crop_id: int) -> int:
         """
-        Bulk create season farmland cards for a season, one per farmland id given.
-        :param season_id: the id of the season the cards belong to.
-        :param farmland_ids: the ids of the farmlands to create cards for.
-        :return: the newly created cards.
+        Count the season farmland cards using a crop.
+        :param crop_id: The id of the crop.
+        :return: The number of cards using the crop.
+        """
+        stmt = select(func.count(SeasonFarmland.id)).where(SeasonFarmland.crop_id == crop_id)
+        return self.db.execute(stmt).scalar_one()
+
+    def create_season_cards(
+        self, season_id: UUID, farmland_ids: list[UUID]
+    ) -> list[SeasonFarmland]:
+        """
+        Create a season farmland card for each of the given farmlands, without committing.
+        :param season_id: (UUID) the id of the season the cards belong to.
+        :param farmland_ids: (list[UUID]) the ids of the farmlands to create cards for.
+        :return: (list[SeasonFarmland]) the newly created cards.
         """
         created = [
             SeasonFarmland(season_id=season_id, farmland_id=farmland_id)
             for farmland_id in farmland_ids
         ]
         self.db.add_all(created)
-        self.db.commit()
-
-        for card in created:
-            self.db.refresh(card)
+        self.db.flush()
 
         return created
+
+    def get_for_farmlands_in_seasons(
+        self, farmland_ids: list[UUID], season_ids: list[UUID]
+    ) -> list[SeasonFarmland]:
+        """
+        Get the cards for the given farmlands within the given seasons.
+        :param farmland_ids: (list[UUID]) the farmlands to get cards for.
+        :param season_ids: (list[UUID]) the seasons to look in.
+        :return: (list[SeasonFarmland]) the matching cards.
+        """
+        stmt = select(SeasonFarmland).where(
+            and_(
+                SeasonFarmland.farmland_id.in_(farmland_ids),
+                SeasonFarmland.season_id.in_(season_ids),
+            )
+        )
+        return list(self.db.execute(stmt).scalars().all())
+
+    def delete_all(self, cards: list[SeasonFarmland]) -> None:
+        """
+        Delete several cards without committing.
+        :param cards: (list[SeasonFarmland]) the cards to delete.
+        """
+        for card in cards:
+            self.db.delete(card)

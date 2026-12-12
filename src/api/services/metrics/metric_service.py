@@ -110,12 +110,12 @@ class MetricService:
             )
         else:
             logger.error(
-                f"Farmland: {farmland.id} - {farm_type} not found, cannot calculate yield."
+                "Farmland: %s - %s not found, cannot calculate yield.", farmland.id, farm_type
             )
             raise ValueError("Farm type not found.")
 
-        logger.info(f"Base Yield Per Ha: {base_yield} for Crop: {crop.type}")
-        logger.info(f"Improved Yield Per Ha: {expected_yield_per_ha} for Crop: {crop.type}")
+        logger.info("Base Yield Per Ha: %s for Crop: %s", base_yield, crop.name)
+        logger.info("Improved Yield Per Ha: %s for Crop: %s", expected_yield_per_ha, crop.name)
         return farmland.field_size_ha * expected_yield_per_ha
 
     @staticmethod
@@ -135,14 +135,13 @@ class MetricService:
         self, farmland: Farmland, estimated_yield: float, crop: Crop
     ) -> float:
         """
-        Estimate the harvest's sale value from the yield, crop price and farm difficulty.
-        :param farmland: the farmland to get the farm's difficulty from.
-        :param estimated_yield: the estimated yield of the farmland.
-        :param crop: the crop to value.
+        Estimate the harvest's sale value from the yield and the crop's difficulty-adjusted price.
+        :param farmland: The farmland being estimated.
+        :param estimated_yield: The estimated yield of the farmland.
+        :param crop: The crop to value.
         :return: (float) of the estimated harvest value, fixed to 3dp.
         """
-        difficulty = farmland.farm.difficulty.multiplier
-        return round((estimated_yield * crop.price) * difficulty, 3)
+        return round(estimated_yield * (crop.sell_price_per_liter or 0), 3)
 
     async def calculate_seed_usage(self, farmland: Farmland, crop: Crop) -> float:
         """
@@ -151,7 +150,7 @@ class MetricService:
         :param crop: the crop to estimate seed usage for.
         :return: float of the amount of seeds needed
         """
-        return farmland.field_size_ha * crop.seeds_per_ha
+        return farmland.field_size_ha * crop.seed_liters_per_ha
 
     @staticmethod
     def estimate_seed_costs(seed_usage: float) -> float:
@@ -178,7 +177,7 @@ class MetricService:
         :param crop: The crop to get the target nitrogen rate for (precision farming only).
         :return: Fertilizer usage in litres (float).
         """
-        logger.info(f"Calculating Fertilization on Farmland: {farmland.number} ({farmland.id})")
+        logger.info("Calculating Fertilization on Farmland: %s (%s)", farmland.number, farmland.id)
 
         farm_type = farmland.farm.farm_type
 
@@ -196,7 +195,9 @@ class MetricService:
             return total_fertilizer_kg / FSData.SOLID_FERTILIZER_DENSITY.value
         else:
             logger.error(
-                f"Farmland: {farmland.id} - {farm_type} not found, cannot estimate fertilizer."
+                "Farmland: %s - %s not found, cannot estimate fertilizer.",
+                farmland.id,
+                farm_type,
             )
             raise ValueError("Farm type not found.")
 
@@ -272,14 +273,16 @@ class MetricService:
         :return: (int) of the pH level bonus percentage.
         """
         # create a dict of the soil type expected pH levels.
-        logger.info(f"pH Level: {ph_level} - Soil Type: {soil_type}")
+        logger.info("pH Level: %s - Soil Type: %s", ph_level, soil_type)
 
         # Get the bonus thresholds for the given soil type
         thresholds = get_soil_type_expected_ph(soil_type)
         max_threshold = thresholds[0][0]
 
         if ph_level > max_threshold:
-            logger.info(f"pH Level: {ph_level} exceeds max threshold: {max_threshold}, returning 0")
+            logger.info(
+                "pH Level: %s exceeds max threshold: %s, returning 0", ph_level, max_threshold
+            )
             return 0
 
         # iterate over each threshold and bonus and check the pH level is within a threshold
@@ -287,7 +290,10 @@ class MetricService:
         for threshold, bonus in thresholds:
             if ph_level >= threshold:
                 logger.info(
-                    f"Calculating percentage bonus for pH Level: {ph_level}/{threshold} = {bonus}%"
+                    "Calculating percentage bonus for pH Level: %s/%s = %s%%",
+                    ph_level,
+                    threshold,
+                    bonus,
                 )
                 return bonus
 
@@ -315,7 +321,7 @@ class MetricService:
             try:
                 soil_type = SoilTypes(soil_type_key)
             except ValueError:
-                logger.debug(f"Ignoring unknown soil type key: '{soil_type_key}'")
+                logger.debug("Ignoring unknown soil type key: '%s'", soil_type_key)
                 continue
 
             weighted_total += MetricService.ph_level_to_percent(ph_level, soil_type) * share

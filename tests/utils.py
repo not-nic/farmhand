@@ -2,7 +2,6 @@
 Utils for pytest unit tests.
 """
 
-import json
 import os.path
 from uuid import UUID
 
@@ -57,11 +56,3 @@ def load_test_resource(filename: str) -> str:
     filepath = os.path.join("tests", "resources", filename)
     with open(filepath) as file:
         return file.read()
-
-
-def crop_data() -> list[dict]:
-    """
-    get crop data from test resource
-    :return: (list[dict]) of crop data.
-    """
-    return json.loads(load_test_resource("test_crop_data.json"))

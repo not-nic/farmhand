@@ -1,0 +1,50 @@
+"""
+Pydantic models for Precision Farming crop data, shared by map and farm crops.
+"""
+
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer
+
+
+class SoilTypeValues(BaseModel):
+    """
+    A value per soil type, one field per SoilTypes member. Soil types without a
+    value are left out when dumped.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    loamy_sand: float | None = Field(default=None, ge=0)
+    sandy_loam: float | None = Field(default=None, ge=0)
+    loam: float | None = Field(default=None, ge=0)
+    silty_clay: float | None = Field(default=None, ge=0)
+
+    @model_serializer(mode="wrap")
+    def _drop_missing(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        return {soil: value for soil, value in handler(self).items() if value is not None}
+
+
+class SeedRate(BaseModel):
+    """
+    One Precision Farming seed rate level. yield_factor scales the crop's soil
+    yield_potential when sown at this rate.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    seeds_per_sqm: float = Field(ge=0)
+    liters_per_ha: float = Field(ge=0)
+    yield_factor: SoilTypeValues | None = None
+
+
+class SeedRates(BaseModel):
+    """
+    A crop's low, medium and high Precision Farming seed rates.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    low: SeedRate
+    medium: SeedRate
+    high: SeedRate

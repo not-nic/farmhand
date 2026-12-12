@@ -8,11 +8,14 @@ from src.api.core.db.models.users import User
 from src.api.core.logger import logger
 from src.api.core.repositories.user_repository import UserRepository
 from src.api.core.security import Security
-from src.api.services.crop_service import CropService
 from src.config import settings
 
 
 class Fixtures:
+    """
+    Fixtures class to define data on application startup, e.g. creating a service_user.
+    """
+
     @staticmethod
     def create_service_user() -> User:
         """
@@ -35,18 +38,9 @@ class Fixtures:
             if not service_user:
                 logger.info("Creating service user...")
                 service_user = user_repository.create(**user_data)
-                logger.info(f"Service user created - {service_user.email_address}")
+                logger.info("Service user created - %s", service_user.email_address)
             else:
                 logger.info("Service user already exists, updating values if changed.")
                 user_repository.update(service_user, **user_data)
 
             return service_user
-
-    @staticmethod
-    async def create_crop_data() -> None:
-        """
-        Python Fixture for creating crop data on application startup if it does not exist.
-        """
-        with db_session() as session:
-            crop_service = CropService(session)
-            await crop_service.load_crops()
