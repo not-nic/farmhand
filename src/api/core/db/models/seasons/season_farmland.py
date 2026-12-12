@@ -53,3 +53,24 @@ class SeasonFarmland(SqlAlchemyBase):
 
     def __repr__(self):
         return f"<SeasonFarmland Season: {self.season_id}, Farmland: {self.farmland_id}>"
+
+    @property
+    def empty(self) -> bool:
+        """
+        Check whether the card has no recorded progress, so it's safe to delete.
+
+        :return: (bool) whether the card is empty
+        """
+        return not any(
+            (
+                self.crop_id,
+                self.cover_crop,
+                self.limed,
+                self.slurry,
+                self.manure,
+                self.plowed,
+                self.needs_plowing,
+                self.notes,
+                self.harvested_at,
+            )
+        )

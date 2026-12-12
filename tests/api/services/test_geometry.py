@@ -2,7 +2,7 @@
 Geometry Service Unit Tests.
 """
 
-from src.api.services.geometry import merged_outline
+from src.api.services.geometry_service import merged_outline
 
 
 class TestMergedOutline:

@@ -67,8 +67,8 @@ class SeasonBoardResponse(SeasonResponse):
 
 class SeasonFarmlandUpdate(BaseModel):
     """
-    Request model for updating a season farmland 'card'. crop is a crop type
-    string (validated against the crops table), where 'null' clears it.
+    Request model for updating a season farmland 'card'. crop is a fruit
+    type string, resolved within the season's farm, where 'null' clears it.
     """
 
     crop: str | None = None

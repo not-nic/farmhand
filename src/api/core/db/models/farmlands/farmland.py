@@ -167,6 +167,16 @@ class Farmland(SqlAlchemyBase):
         return {soil_type: value / total_area for soil_type, value in weighted_totals.items()}
 
     @property
+    def can_join_combined_field(self) -> bool:
+        """
+        Check if this farmland can join a combined field.
+        A farmland can join when it's owned, isn't already a member of a
+        combined field, and isn't itself a main farmland with members.
+        :return: (bool) if the farmland can join a combined field.
+        """
+        return all((self.owned, self.combined_into_id is None, not self.members))
+
+    @property
     def is_farmable(self) -> bool:
         """
         Whether this farmland is considered farmable, using the 'area-types' value

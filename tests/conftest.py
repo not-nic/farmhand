@@ -14,9 +14,7 @@ from src.api.core.db.models import User
 from src.api.core.db.models._model_base import SqlAlchemyBase
 from src.api.core.repositories import UserRepository
 from src.api.core.security import Security, github
-from src.api.services.crop_service import CropService
 from src.config import settings
-from tests.utils import crop_data
 
 pytest_plugins = "tests.fixtures"
 
@@ -107,20 +105,6 @@ def user_id(unit_test_user) -> Any:
     :return: (UUID) unit test user id
     """
     return unit_test_user.id
-
-
-@pytest.fixture
-async def mock_crop_data(mocker, db) -> None:
-    """
-    Fixture for mocking the crop data JSON.
-    :param mocker: pytest mocker
-    """
-    mocker.patch(
-        "src.api.services.crop_service.CropService._load_crop_data_from_fixture"
-    ).return_value = crop_data()
-
-    crop_service = CropService(db)
-    await crop_service.load_crops()
 
 
 @pytest.fixture

@@ -25,6 +25,16 @@ class FarmTypes(StrEnum):
     PRECISION_FARMING = "pf"
 
 
+class CropOrigin(StrEnum):
+    """
+    Enum for the origin of a farm crop. (map for default, and custom for
+    one added by the player).
+    """
+
+    MAP = "map"
+    CUSTOM = "custom"
+
+
 class SeasonStatus(StrEnum):
     """
     Status of a farm's Season: a farm has at most one 'planned' season

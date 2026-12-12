@@ -7,8 +7,9 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import status
 
-from src.api.constants import FarmTypes, SeasonStatus
+from src.api.constants import CropOrigin, FarmTypes, SeasonStatus
 from src.api.core.repositories import (
+    CropRepository,
     FarmlandRepository,
     FarmRepository,
     SeasonFarmlandRepository,
@@ -41,6 +42,15 @@ class TestFarmRoutes:
         :return: Farmland repository instance.
         """
         return FarmlandRepository(db)
+
+    @pytest.fixture
+    def crop_repository(self, db):
+        """
+        Crop Repository Instance fixture.
+        :param db: Database session fixture.
+        :return: Crop repository instance.
+        """
+        return CropRepository(db)
 
     @pytest.fixture
     def season_repository(self, db):
@@ -129,7 +139,7 @@ class TestFarmRoutes:
             "detail": f"{UNIT_TESTING_USER} does not have access to this farm."
         }
 
-    def test_create_farm_by_map_id_snapshots_the_map_and_its_farmlands(
+    def test_create_farm_by_map_id_copies_the_map_and_its_farmlands(
         self,
         client,
         session,
@@ -141,7 +151,7 @@ class TestFarmRoutes:
         season_farmland_repository,
     ):
         """
-        Test creating a farm by a map_id imports a snapshot of the map (size, assets,
+        Test creating a farm by a map_id copies the map (size, assets,
         category) and every one of its farmlands, with 'default' farmlands starting owned.
         :param client: FastAPI test client
         :param session: the user's session
@@ -201,6 +211,79 @@ class TestFarmRoutes:
             farmland["number"] for farmland in mock_response["farmlands"] if farmland["default"]
         }
         assert {card.farmland.number for card in cards} == expected_owned_numbers
+
+    def test_create_farm_copies_the_maps_crops_converting_units(
+        self, client, session, mock_map_response, farm_repository, crop_repository
+    ):
+        """
+        Test creating a farm copies the map's resolved crops with
+        'origin=map', converting raw game units (litres/sqm) to per-hectare
+        values: yield_liters_per_sqm 0.89 -> yield_per_ha 8900.0,
+        seed_liters_per_sqm 0.05 -> seed_liters_per_ha 500.0.
+        """
+        _, mock_response = mock_map_response
+        payload = {"map_id": 123456}
+
+        result = client.post(self.url, json=payload)
+        assert result.status_code == status.HTTP_201_CREATED
+
+        farm_id = UUID(result.json()["id"])
+        crops = crop_repository.get_farm_crops(farm_id)
+
+        assert {crop.fruit_type for crop in crops} == {
+            crop["fruit_type"] for crop in mock_response["crops"]
+        }
+        assert all(crop.origin == CropOrigin.MAP for crop in crops)
+
+        wheat = next(crop for crop in crops if crop.fruit_type == "WHEAT")
+        assert wheat.yield_per_ha == 8900.0
+        assert wheat.seed_liters_per_ha == 500.0
+        assert wheat.color == "#d9c04f"
+        assert wheat.root_crop is True
+
+    def test_create_farm_falls_back_to_default_crops_when_map_has_none(
+        self, client, session, mock_map_response_without_crops, crop_repository
+    ):
+        """
+        Test that when a map has no resolved crops, the farm falls back to
+        all of the data-api's default crops, including crops the game adds to every map.
+        """
+        _, mock_response = mock_map_response_without_crops
+        payload = {"map_id": mock_response["id"]}
+
+        result = client.post(self.url, json=payload)
+        assert result.status_code == status.HTTP_201_CREATED
+
+        farm_id = UUID(result.json()["id"])
+        crops = crop_repository.get_farm_crops(farm_id)
+
+        assert {crop.fruit_type for crop in crops} == {"WHEAT", "ONION"}
+        assert {crop.origin for crop in crops} == {CropOrigin.MAP}
+
+    def test_create_farm_leaves_no_farm_row_when_a_step_fails(
+        self, client, session, mock_map_response, mocker, farm_repository
+    ):
+        """
+        Test that no farm row is left behind when a step partway through farm
+        creation (copying the map's crops) fails.
+        :param client: FastAPI test client
+        :param session: the user's session
+        :param mock_map_response: fixture mocking the data-api map response
+        :param mocker: pytest-mock fixture
+        :param farm_repository: farm repository fixture.
+        """
+        mocker.patch(
+            "src.api.services.farm_service.CropRepository.create_from_map",
+            side_effect=RuntimeError("data-api unavailable"),
+        )
+
+        farms_before = len(farm_repository.all())
+        payload = {"map_id": 123456}
+
+        with pytest.raises(RuntimeError):
+            client.post(self.url, json=payload)
+
+        assert len(farm_repository.all()) == farms_before
 
     def test_create_farm_has_no_boards(self, client, session, mock_map_response, db):
         """
@@ -381,7 +464,7 @@ class TestFarmRoutes:
         assert result.status_code == status.HTTP_403_FORBIDDEN
 
     def test_get_crop_history(
-        self, client, session, farms, active_season, base_game_farmlands, mock_crop_data
+        self, client, session, farms, active_season, base_game_farmlands, farm_crops
     ):
         """
         Test a farm's crop history across two seasons: entries are ordered by
@@ -392,18 +475,18 @@ class TestFarmRoutes:
 
         client.put(
             f"{self.url}/{farm_id}/seasons/{active_season.number}/farmlands/1",
-            json={"crop": "Wheat"},
+            json={"crop": "WHEAT"},
         )
 
         create_result = client.post(f"{self.url}/{farm_id}/seasons")
         season_2_number = create_result.json()["number"]
         client.put(
             f"{self.url}/{farm_id}/seasons/{season_2_number}/farmlands/1",
-            json={"crop": "Barley"},
+            json={"crop": "BARLEY"},
         )
         client.put(
             f"{self.url}/{farm_id}/seasons/{season_2_number}/farmlands/2",
-            json={"crop": "Maize"},
+            json={"crop": "MAIZE"},
         )
 
         result = client.get(f"{self.url}/{farm_id}/crop-history")
@@ -419,21 +502,21 @@ class TestFarmRoutes:
                 "season_number": 1,
                 "farmland_number": 1,
                 "farmland_name": None,
-                "crop": "Wheat",
+                "crop": "WHEAT",
                 "area_ha": 15.0,
             },
             {
                 "season_number": 2,
                 "farmland_number": 1,
                 "farmland_name": None,
-                "crop": "Barley",
+                "crop": "BARLEY",
                 "area_ha": 15.0,
             },
             {
                 "season_number": 2,
                 "farmland_number": 2,
                 "farmland_name": None,
-                "crop": "Maize",
+                "crop": "MAIZE",
                 "area_ha": 20.0,
             },
         ]
@@ -445,7 +528,7 @@ class TestFarmRoutes:
         farms,
         active_season,
         base_game_farmlands,
-        mock_crop_data,
+        farm_crops,
         farmland_repository,
     ):
         """
@@ -459,7 +542,7 @@ class TestFarmRoutes:
 
         client.put(
             f"{self.url}/{farm_id}/seasons/{active_season.number}/farmlands/{main.number}",
-            json={"crop": "Wheat"},
+            json={"crop": "WHEAT"},
         )
 
         result = client.get(f"{self.url}/{farm_id}/crop-history")

@@ -39,7 +39,6 @@ class SeasonService:
     """
 
     def __init__(self, db: Session):
-        self.db = db
         self.season_repository = SeasonRepository(db)
         self.season_farmland_repository = SeasonFarmlandRepository(db)
         self.farmland_repository = FarmlandRepository(db)
@@ -65,7 +64,7 @@ class SeasonService:
         season = self.season_repository.get_by_number(farm_id, number)
 
         if not season:
-            logger.info(f"[Season Service]: Season '{number}' not found for farm '{farm_id}'.")
+            logger.info("[Season Service]: Season '%s' not found for farm '%s'.", number, farm_id)
             raise LookupError(f"Season '{number}' not found.")
 
         return season
@@ -88,6 +87,7 @@ class SeasonService:
 
         owned_farmlands = self._owned_non_member_farmlands(farm.id)
         self._create_missing_cards(season, owned_farmlands)
+        self.season_repository.save()
 
         return season
 
@@ -111,6 +111,44 @@ class SeasonService:
 
         owned_farmlands = self._owned_non_member_farmlands(farm.id)
         self._create_missing_cards(season, owned_farmlands)
+        self.season_repository.save()
+
+    def add_farmland_cards(self, farmland: Farmland) -> None:
+        """
+        Create a card for the farmland in its farm's active season, and in
+        its planned season if one exists, unless a card already exists there.
+        :param farmland: (Farmland) the farmland to add cards for.
+        """
+        for season in self._active_and_planned_seasons(farmland.farm_id):
+            self._create_missing_cards(season, [farmland])
+
+    def remove_unstarted_cards(self, farmland: Farmland) -> None:
+        """
+        Delete the farmland's cards in the active and planned seasons, but
+        only the ones that are still empty (no recorded progress).
+        :param farmland: (Farmland) the farmland to remove unstarted cards for.
+        """
+        season_ids = [season.id for season in self._active_and_planned_seasons(farmland.farm_id)]
+        cards = self.season_farmland_repository.get_for_farmlands_in_seasons(
+            [farmland.id], season_ids
+        )
+        self.season_farmland_repository.delete_all([card for card in cards if card.empty])
+
+    def remove_farmland_cards(self, farmlands: list[Farmland]) -> None:
+        """
+        Delete these farmlands' cards in the active and planned seasons.
+        :param farmlands: (list[Farmland]) the farmlands to remove cards for.
+        """
+        if not farmlands:
+            return
+
+        season_ids = [
+            season.id for season in self._active_and_planned_seasons(farmlands[0].farm_id)
+        ]
+        cards = self.season_farmland_repository.get_for_farmlands_in_seasons(
+            [farmland.id for farmland in farmlands], season_ids
+        )
+        self.season_farmland_repository.delete_all(cards)
 
     def get_board(self, season: Season) -> list[SeasonFarmlandCardResponse]:
         """
@@ -167,7 +205,7 @@ class SeasonService:
 
         if "crop" in update_data:
             crop_type = update_data.pop("crop")
-            update_data["crop_id"] = self._resolve_crop_id(crop_type)
+            update_data["crop_id"] = self._resolve_crop_id(season.farm_id, crop_type)
 
         if update_data:
             self.season_farmland_repository.update(card, **update_data)
@@ -240,17 +278,18 @@ class SeasonService:
 
         return card
 
-    def _resolve_crop_id(self, crop_type: str | None) -> int | None:
+    def _resolve_crop_id(self, farm_id: UUID, crop_type: str | None) -> int | None:
         """
-        Resolve a crop type string into a crop id, validating it exists.
-        :param crop_type: the crop type to resolve, or None to clear the crop.
-        :return: the crop's id, or None.
-        :raises: LookupError if the crop type doesn't exist.
+        Resolve a fruit type string into a crop id within a farm, validating it exists.
+        :param farm_id: The id of the farm to resolve the crop within.
+        :param crop_type: The fruit type to resolve, or None to clear the crop.
+        :return: The crop's id, or None.
+        :raises: LookupError if the fruit type doesn't exist on the farm.
         """
         if crop_type is None:
             return None
 
-        crop = self.crop_repository.get_by_type(crop_type)
+        crop = self.crop_repository.get_by_fruit_type(farm_id, crop_type)
         if not crop:
             raise LookupError(f"Invalid crop: '{crop_type}' not found.")
 
@@ -266,22 +305,76 @@ class SeasonService:
         owned_farmlands = self.farmland_repository.get_all_for_farm(farm_id, owned=True)
         return [farmland for farmland in owned_farmlands if farmland.combined_into_id is None]
 
+    def _active_and_planned_seasons(self, farm_id: UUID) -> list[Season]:
+        """
+        Get the farm's active and planned seasons, omitting whichever don't exist.
+        :param farm_id: (UUID) the id of the farm.
+        :return: (list[Season]) a list of 0, 1 or 2 seasons.
+        """
+        seasons = [
+            self.season_repository.get_active(farm_id),
+            self.season_repository.get_planned(farm_id),
+        ]
+        return [season for season in seasons if season is not None]
+
     def _create_missing_cards(self, season: Season, farmlands: list[Farmland]) -> None:
         """
         Create a card in the given season for every farmland that doesn't
-        already have one.
+        already have one, with 'needs_plowing' set as a reminder when the
+        farmland's card in the most recent earlier season had a root crop.
         :param season: the season to create cards in.
         :param farmlands: the farmlands that should have a card.
         """
-        missing_ids = [
-            farmland.id
+        missing = [
+            farmland
             for farmland in farmlands
             if self.season_farmland_repository.get_by_season_and_farmland(season.id, farmland.id)
             is None
         ]
 
-        if missing_ids:
-            self.season_farmland_repository.bulk_create_cards(season.id, missing_ids)
+        if not missing:
+            return
+
+        root_crop_farmland_ids = self._farmlands_with_previous_root_crop(season, missing)
+        created = self.season_farmland_repository.create_season_cards(
+            season.id, [farmland.id for farmland in missing]
+        )
+
+        for card in created:
+            if card.farmland_id in root_crop_farmland_ids:
+                card.needs_plowing = True
+
+    def _farmlands_with_previous_root_crop(
+        self, season: Season, farmlands: list[Farmland]
+    ) -> set[UUID]:
+        """
+        Of the given farmlands, find which had a root crop on their card in
+        the most recent season before the given one.
+        :param season: the season being created/started.
+        :param farmlands: the farmlands to check.
+        :return: the ids of farmlands with a prior root crop.
+        """
+        earlier_seasons = [
+            other
+            for other in self.season_repository.get_all_for_farm(season.farm_id)
+            if other.number < season.number
+        ]
+        if not earlier_seasons:
+            return set()
+
+        previous_season = max(earlier_seasons, key=lambda other: other.number)
+
+        return {
+            farmland.id
+            for farmland in farmlands
+            if (
+                card := self.season_farmland_repository.get_by_season_and_farmland(
+                    previous_season.id, farmland.id
+                )
+            )
+            and card.crop
+            and card.crop.root_crop
+        }
 
     @staticmethod
     def _card_to_response(card: SeasonFarmland) -> SeasonFarmlandCardResponse:
@@ -296,7 +389,7 @@ class SeasonService:
             farmland_name=card.farmland.name,
             size_ha=card.farmland.field_size_ha,
             is_farmable=card.farmland.is_farmable,
-            crop=card.crop.type if card.crop else None,
+            crop=card.crop.fruit_type if card.crop else None,
             cover_crop=card.cover_crop,
             limed=card.limed,
             slurry=card.slurry,
@@ -320,8 +413,8 @@ class SeasonService:
         """
         area_by_crop: dict[str, float] = {}
         for card in cropped_cards:
-            area_by_crop[card.crop.type] = (
-                area_by_crop.get(card.crop.type, 0.0) + card.farmland.field_size_ha
+            area_by_crop[card.crop.fruit_type] = (
+                area_by_crop.get(card.crop.fruit_type, 0.0) + card.farmland.field_size_ha
             )
 
         entries = [

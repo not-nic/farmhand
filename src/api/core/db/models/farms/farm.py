@@ -9,7 +9,7 @@ from src.api.constants import Difficulty, FarmTypes
 from src.api.core.db.models._model_base import SqlAlchemyBase
 
 if TYPE_CHECKING:
-    from src.api.core.db.models import Farmland, Season, Task, TaskBoard, User
+    from src.api.core.db.models import Crop, Farmland, Season, Task, TaskBoard, User
 
 
 class Farm(SqlAlchemyBase):
@@ -31,7 +31,7 @@ class Farm(SqlAlchemyBase):
         owner_id: the user who owns the farm.
         farm_type: type of farm which defines which farmlands can be created (Base Game vs Precision Farming).
 
-    Required fields when creating a new farm: name, map_name or map_id and owner_id.
+    Required fields when creating a new farm: name, map_name and owner_id.
     """
 
     __tablename__ = "farms"
@@ -74,6 +74,10 @@ class Farm(SqlAlchemyBase):
 
     boards: Mapped[list[TaskBoard]] = relationship(
         "TaskBoard", back_populates="farm", cascade="all, delete-orphan"
+    )
+
+    crops: Mapped[list[Crop]] = relationship(
+        "Crop", back_populates="farm", cascade="all, delete-orphan", order_by="Crop.name"
     )
 
     def __repr__(self):

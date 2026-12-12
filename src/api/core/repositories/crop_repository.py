@@ -3,10 +3,15 @@ Crop Repository containing crop database interactions.
 see: base_repository.py to see the base repository to inherit from.
 """
 
+from uuid import UUID
+
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from src.api.constants import CropOrigin
 from src.api.core.db.models.crops import Crop
 from src.api.core.repositories import Repository
+from src.api.core.schema.maps.maps import MapCropModel
 
 
 class CropRepository(Repository[Crop]):
@@ -17,10 +22,60 @@ class CropRepository(Repository[Crop]):
     def __init__(self, db: Session):
         super().__init__(db, Crop)
 
-    def get_by_type(self, type: str) -> Crop | None:
+    def get_by_id_for_farm(self, farm_id: UUID, crop_id: int) -> Crop | None:
         """
-        Get a crop by its type / plaintext name e.g. Wheat.
-        :param type: the type of crop.
-        :return: the crop object.
+        Get a farm's crop by its id.
+        :param farm_id: The id of the farm.
+        :param crop_id: The id of the crop.
+        :return: The crop, if it exists and belongs to the farm.
         """
-        return self.db.query(Crop).filter(Crop.type == type).first()
+        stmt = select(Crop).where(Crop.farm_id == farm_id, Crop.id == crop_id)
+        return self.db.execute(stmt).scalars().first()
+
+    def get_by_fruit_type(self, farm_id: UUID, fruit_type: str) -> Crop | None:
+        """
+        Get a farm's crop by its fruit type.
+        :param farm_id: The id of the farm.
+        :param fruit_type: The fruit type, e.g. 'wheat'.
+        :return: The crop, if it exists.
+        """
+        stmt = select(Crop).where(
+            Crop.farm_id == farm_id, func.upper(Crop.fruit_type) == fruit_type.upper()
+        )
+        return self.db.execute(stmt).scalars().first()
+
+    def get_by_name(self, farm_id: UUID, name: str) -> Crop | None:
+        """
+        Get a farm's crop by its name.
+        :param farm_id: The id of the farm.
+        :param name: The crop name.
+        :return: The crop, if it exists.
+        """
+        stmt = select(Crop).where(Crop.farm_id == farm_id, func.lower(Crop.name) == name.lower())
+        return self.db.execute(stmt).scalars().first()
+
+    def get_farm_crops(self, farm_id: UUID) -> list[Crop]:
+        """
+        Get all of a farm's crops, ordered by name.
+        :param farm_id: The id of the farm.
+        :return: A list of crops.
+        """
+        stmt = select(Crop).where(Crop.farm_id == farm_id).order_by(Crop.name)
+        return list(self.db.execute(stmt).scalars().all())
+
+    def create_from_map(self, farm_id: UUID, crops: list[MapCropModel]) -> list[Crop]:
+        """
+        Create a farm's crops from its map (or the data-api's default crops),
+        without committing.
+
+        :param farm_id: The id of the farm the crops belong to.
+        :param crops: The data-api crops to copy.
+        :return: The newly created crop objects.
+        """
+        created = [
+            Crop(farm_id=farm_id, origin=CropOrigin.MAP, **crop.model_dump()) for crop in crops
+        ]
+        self.db.add_all(created)
+        self.db.flush()
+
+        return created

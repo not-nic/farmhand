@@ -13,6 +13,7 @@ from starlette.requests import Request
 
 from src.api.core.db import get_db
 from src.api.core.db.models import Task
+from src.api.core.db.models.crops import Crop
 from src.api.core.db.models.farmlands import Farmland
 from src.api.core.db.models.farms import Farm
 from src.api.core.db.models.seasons import Season
@@ -21,6 +22,7 @@ from src.api.core.db.models.users import User
 from src.api.core.logger import logger
 from src.api.core.repositories import UserRepository
 from src.api.core.security import Security
+from src.api.services.crop_service import CropService
 from src.api.services.farm_service import FarmService
 from src.api.services.farmland_service import FarmlandService
 from src.api.services.season_service import SeasonService
@@ -175,15 +177,17 @@ def get_task(
     task = task_service.get_task_by_id(task_id=task_id)
 
     if not task:
-        logger.info(f"Unable to find task for id: '{task_id}'...")
+        logger.info("Unable to find task for id: '%s'...", task_id)
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=f"Task '{task_id}' not found."
         )
 
     if task.farm_id != current_farm.id:
         logger.info(
-            f"Found task: '{task_id}' but task farm id ({task.farm_id})"
-            f" does not match current farm ({current_farm.id})."
+            "Found task: '%s' but task farm id (%s) does not match current farm (%s).",
+            task_id,
+            task.farm_id,
+            current_farm.id,
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -256,3 +260,25 @@ def get_column(
 
 
 CurrentColumn = Annotated[TaskColumn, Depends(get_column)]
+
+
+def get_crop(
+    db: SessionDep,
+    current_farm: CurrentFarm,
+    crop_id: Annotated[int, Path(title="The id of the crop to get")],
+) -> Crop:
+    """
+    dependency to get a farm's crop by its id or return a 404 if it doesn't
+    exist or belongs to a different farm.
+    :param db: database session dependency.
+    :param current_farm: the farm requested with the crop.
+    :param crop_id: the id of the crop to get.
+    """
+    try:
+        crop_service = CropService(db)
+        return crop_service.get_crop_by_id(current_farm.id, crop_id)
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Crop not found.")
+
+
+CurrentCrop = Annotated[Crop, Depends(get_crop)]

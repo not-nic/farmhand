@@ -8,6 +8,7 @@ from fastapi import status
 from httpx2 import ConnectError, RequestError, Response
 
 from src.api.core.logger import logger
+from src.api.core.schema.crops import DefaultCropModel
 from src.api.core.schema.maps.maps import AssetResolveResponse, MapModel, MapPreviewsResponse
 from src.api.exceptions.farmhand_data_api_exceptions import ServiceUnavailableError
 from src.config import settings
@@ -28,7 +29,7 @@ class DataApiService:
         :param category: optional category to filter maps by.
         :return: (MapPreviewsResponse) the map previews and their count.
         """
-        logger.info("[Data API Service]: retrieving map preview listing from data-api")
+        logger.debug("[Data API Service]: retrieving map preview listing from data-api")
 
         params = {"category": category} if category is not None else {}
         response = await self._make_request("GET", "/maps", params=params)
@@ -39,20 +40,31 @@ class DataApiService:
         Get a map by its ID from the data-api.
         :param map_id:
         """
-        logger.info(f"[Data API Service]: retrieving map from data-api with ID: {map_id}")
+        logger.debug("[Data API Service]: retrieving map from data-api with ID: %s", map_id)
 
         response = await self._make_request("GET", f"/maps/{map_id}")
         if response.status_code == status.HTTP_200_OK:
             return MapModel(**response.json())
         return None
 
+    async def get_crops(self) -> list[DefaultCropModel]:
+        """
+        Get the default crops from the data-api, used as a fallback
+        source when a map has no resolved crops.
+        :return: (list[DefaultCropModel]) every default crop.
+        """
+        logger.debug("[Data API Service]: retrieving default crops from data-api")
+
+        response = await self._make_request("GET", "/crops")
+        return [DefaultCropModel(**crop) for crop in response.json()]
+
     async def resolve_asset(self, uri: str) -> AssetResolveResponse:
         """
-        Resolve an 's3://' asset uri into a temporary download link via the data-api.
-        :param uri: the asset uri to resolve.
+        Resolve a 's3://' asset uri into a temporary download link via the data-api.
+        :param uri: The asset uri to resolve.
         :return: (AssetResolveResponse) the resolved url and its expiry.
         """
-        logger.info(f"[Data API Service]: resolving asset uri: {uri}")
+        logger.debug("[Data API Service]: resolving asset uri: %s", uri)
 
         response = await self._make_request("GET", "/assets/resolve", params={"uri": uri})
         return AssetResolveResponse(**response.json())
@@ -72,8 +84,8 @@ class DataApiService:
             try:
                 return await client.request(method, url, params=params)
             except ConnectError as exc:
-                logger.error(f"[Data API Service]: Connection failed to {url}: {exc}")
+                logger.error("[Data API Service]: Connection failed to %s: %s", url, exc)
                 raise ServiceUnavailableError("farmhand-data-api is unreachable.") from exc
             except RequestError as exc:
-                logger.error(f"[Data API Service]: Request error for {url}: {exc}")
+                logger.error("[Data API Service]: Request error for %s: %s", url, exc)
                 raise ServiceUnavailableError("Request to farmhand-data-api failed.") from exc

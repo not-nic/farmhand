@@ -347,6 +347,46 @@ class TestFarmlandRoutes:
         assert active_card is not None
         assert planned_card is not None
 
+    def test_purchase_farmland_sets_needs_plowing_for_a_prior_root_crop(
+        self,
+        client,
+        session,
+        farms,
+        base_game_farmlands,
+        active_season,
+        farm_crops,
+        season_repository,
+        season_farmland_repository,
+    ):
+        """
+        Test that re-purchasing a farmland creates its planned-season card
+        with 'needs_plowing' set to True, because the farmland's card in the
+        most recent earlier season had a root crop (Wheat).
+        """
+        farmland = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
+
+        season_update_url = (
+            f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons/{active_season.number}"
+            f"/farmlands/{farmland.number}"
+        )
+        client.put(season_update_url, json={"crop": "WHEAT"})
+        client.post(f"{self.farmland_url(farm_id=farms[0].id, number=farmland.number)}/sell")
+
+        planned_season = season_repository.create(
+            farm_id=farms[0].id, number=2, status=SeasonStatus.PLANNED
+        )
+
+        result = client.post(
+            f"{self.farmland_url(farm_id=farms[0].id, number=farmland.number)}/purchase"
+        )
+        assert result.status_code == status.HTTP_204_NO_CONTENT
+
+        planned_card = season_farmland_repository.get_by_season_and_farmland(
+            planned_season.id, farmland.id
+        )
+        assert planned_card is not None
+        assert planned_card.needs_plowing is True
+
     def test_purchase_farmland_does_not_duplicate_an_existing_card(
         self,
         client,
@@ -420,7 +460,7 @@ class TestFarmlandRoutes:
         assert planned_card_id not in remaining_planned_card_ids
 
     def test_get_farmland_history(
-        self, client, session, farms, base_game_farmland, active_season, mock_crop_data
+        self, client, session, farms, base_game_farmland, active_season, farm_crops
     ):
         """
         Test that a farmland's crop history returns its cards across seasons,
@@ -430,7 +470,7 @@ class TestFarmlandRoutes:
             f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons/{active_season.number}"
             f"/farmlands/{base_game_farmland.number}"
         )
-        client.put(season_update_url, json={"crop": "Wheat"})
+        client.put(season_update_url, json={"crop": "WHEAT"})
 
         result = client.get(
             f"{self.farmland_url(farm_id=farms[0].id, number=base_game_farmland.number)}/history"
@@ -439,7 +479,7 @@ class TestFarmlandRoutes:
         assert result.status_code == status.HTTP_200_OK
         assert len(result.json()) == 1
         assert result.json()[0]["season_number"] == active_season.number
-        assert result.json()[0]["crop"] == "Wheat"
+        assert result.json()[0]["crop"] == "WHEAT"
 
     def test_get_farmland_history_for_a_farmland_with_no_cards_returns_empty_list(
         self, client, session, farms, base_game_farmlands

@@ -25,7 +25,6 @@ async def lifespan(app: FastAPI):
     :param app: the FastAPI application instance
     """
     Fixtures.create_service_user()
-    await Fixtures.create_crop_data()
     yield  # Continue running the app
 
 
