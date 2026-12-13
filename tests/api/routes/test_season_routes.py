@@ -103,7 +103,7 @@ class TestSeasonRoutes:
         """
         Test that a new season's card defaults 'needs_plowing' to True when
         the farmland's card in the most recent earlier season had a root
-        crop (Wheat), but not for a non-root crop (Oilseed Radish).
+        crop (Wheat), but not for a non-root crop (Canola).
         """
         client.put(
             f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1",
@@ -111,7 +111,7 @@ class TestSeasonRoutes:
         )
         client.put(
             f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/2",
-            json={"crop": "OILSEED_RADISH"},
+            json={"crop": "CANOLA"},
         )
 
         result = client.post(self.season_url(farm_id=farms[0].id))
@@ -222,11 +222,12 @@ class TestSeasonRoutes:
         self, client, session, farms, active_season, farm_crops
     ):
         """
-        Test updating a card's crop, cover crop, flags and notes.
+        Test updating a card's crop, cover crop, flags and notes. 'cover_crop'
+        is a reference to one of the farm's cover crops (Oilseed Radish).
         """
         payload = {
             "crop": "WHEAT",
-            "cover_crop": "Clover",
+            "cover_crop": "OILSEEDRADISH",
             "limed": True,
             "slurry": True,
             "notes": "Looking good.",
@@ -239,7 +240,7 @@ class TestSeasonRoutes:
 
         assert result.status_code == status.HTTP_200_OK
         assert result.json()["crop"] == "WHEAT"
-        assert result.json()["cover_crop"] == "Clover"
+        assert result.json()["cover_crop"] == "OILSEEDRADISH"
         assert result.json()["limed"] is True
         assert result.json()["slurry"] is True
         assert result.json()["notes"] == "Looking good."
@@ -258,6 +259,21 @@ class TestSeasonRoutes:
         clear_result = client.put(url, json={"crop": None})
         assert clear_result.status_code == status.HTTP_200_OK
         assert clear_result.json()["crop"] is None
+
+    def test_update_season_farmland_card_clears_cover_crop_when_null(
+        self, client, session, farms, active_season, farm_crops
+    ):
+        """
+        Test that explicitly setting 'cover_crop' to null clears the card's cover crop.
+        """
+        url = f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1"
+
+        set_result = client.put(url, json={"cover_crop": "OILSEEDRADISH"})
+        assert set_result.json()["cover_crop"] == "OILSEEDRADISH"
+
+        clear_result = client.put(url, json={"cover_crop": None})
+        assert clear_result.status_code == status.HTTP_200_OK
+        assert clear_result.json()["cover_crop"] is None
 
     def test_update_season_farmland_card_with_unknown_crop_returns_404(
         self, client, session, farms, active_season, farm_crops
@@ -389,6 +405,25 @@ class TestSeasonRoutes:
         assert metrics["estimates"]["harvest_income"] == (
             expected_estimates.estimated_harvest_income
         )
+
+    def test_season_metrics_crop_split_excludes_cover_crops(
+        self, client, session, farms, active_season, farm_crops
+    ):
+        """
+        Test that a card's cover crop never appears in the crop split, only its main crop.
+        """
+        client.put(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1",
+            json={"crop": "WHEAT", "cover_crop": "OILSEEDRADISH"},
+        )
+
+        result = client.get(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/metrics"
+        )
+
+        assert result.status_code == status.HTTP_200_OK
+        crops_in_split = {entry["crop"] for entry in result.json()["crop_split"]}
+        assert crops_in_split == {"WHEAT"}
 
     def test_update_season_farmland_card_for_a_member_farmland_returns_409(
         self, client, session, farms, active_season, base_game_farmlands, farmland_repository

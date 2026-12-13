@@ -166,6 +166,14 @@ class FertilizerTypes(StrEnum):
     DIGESTATE = "digestate"
 
 
+class DefaultCoverCrops(StrEnum):
+    """
+    Fruit types marked as cover crops when a farm's crops are copied from its map.
+    """
+
+    OILSEED_RADISH = "OILSEEDRADISH"
+
+
 class FertilizerEffect(Enum):
     """
     Fertiliser states for a base game field which map to percentage

@@ -481,6 +481,36 @@ class TestFarmCropRoutes:
         result = client.delete(self.crop_url(farms[0].id, crop_id))
         assert result.status_code == status.HTTP_409_CONFLICT
 
+    def test_delete_a_crop_in_use_as_a_cover_crop_returns_409(
+        self, client, session, farms, active_season, farm_crops
+    ):
+        """
+        Test that deleting a custom crop used by a season card as its cover crop returns a 409.
+        """
+        create_result = client.post(
+            self.crop_url(farms[0].id),
+            json={
+                "name": "Clover",
+                "yield_per_ha": 0.0,
+                "seed_liters_per_ha": 10.0,
+                "root_crop": False,
+                "needs_rolling": False,
+                "cover_crop": True,
+                "planted_in": ["April"],
+                "harvested_in": ["October"],
+            },
+        )
+        crop_id = create_result.json()["id"]
+        fruit_type = create_result.json()["fruit_type"]
+
+        client.put(
+            f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons/{active_season.number}/farmlands/1",
+            json={"cover_crop": fruit_type},
+        )
+
+        result = client.delete(self.crop_url(farms[0].id, crop_id))
+        assert result.status_code == status.HTTP_409_CONFLICT
+
     def test_delete_a_crop_belonging_to_a_different_farm_returns_404(
         self, client, session, farms, farm_crops
     ):

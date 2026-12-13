@@ -464,13 +464,13 @@ class TestFarmlandRoutes:
     ):
         """
         Test that a farmland's crop history returns its cards across seasons,
-        newest first.
+        newest first, including its crop and cover crop (as fruit types).
         """
         season_update_url = (
             f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons/{active_season.number}"
             f"/farmlands/{base_game_farmland.number}"
         )
-        client.put(season_update_url, json={"crop": "WHEAT"})
+        client.put(season_update_url, json={"crop": "WHEAT", "cover_crop": "OILSEEDRADISH"})
 
         result = client.get(
             f"{self.farmland_url(farm_id=farms[0].id, number=base_game_farmland.number)}/history"
@@ -480,6 +480,7 @@ class TestFarmlandRoutes:
         assert len(result.json()) == 1
         assert result.json()[0]["season_number"] == active_season.number
         assert result.json()[0]["crop"] == "WHEAT"
+        assert result.json()[0]["cover_crop"] == "OILSEEDRADISH"
 
     def test_get_farmland_history_for_a_farmland_with_no_cards_returns_empty_list(
         self, client, session, farms, base_game_farmlands

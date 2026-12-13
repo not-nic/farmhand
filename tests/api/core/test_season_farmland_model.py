@@ -30,7 +30,7 @@ class TestSeasonFarmlandIsUntouched:
         "field, value",
         [
             ("crop_id", 1),
-            ("cover_crop", "Mustard"),
+            ("cover_crop_id", 1),
             ("limed", True),
             ("slurry", True),
             ("manure", True),
@@ -40,9 +40,7 @@ class TestSeasonFarmlandIsUntouched:
             ("harvested_at", datetime.now()),
         ],
     )
-    def test_empty_is_false_when_a_field_has_progress(
-        self, field: str, value: object
-    ) -> None:
+    def test_empty_is_false_when_a_field_has_progress(self, field: str, value: object) -> None:
         """
         Test that empty is False when a single progress field is set.
         :param field: (str) the field to set.
