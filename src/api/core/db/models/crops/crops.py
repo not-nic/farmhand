@@ -35,6 +35,7 @@ class Crop(SqlAlchemyBase):
         seed_rates: Precision Farming seed rates by level ("low", "medium", "high"), or None.
         root_crop: boolean if this is a root crop.
         needs_rolling: boolean if the crop needs rolling after sowing.
+        cover_crop: boolean if this is a cover crop (never a main crop).
         planted_in: the months it can be planted in.
         harvested_in: the months it can be harvested in.
 
@@ -71,6 +72,7 @@ class Crop(SqlAlchemyBase):
 
     root_crop: Mapped[bool] = mapped_column(Boolean, nullable=False)
     needs_rolling: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    cover_crop: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     hidden: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     planted_in: Mapped[list] = mapped_column(JSON, nullable=False)

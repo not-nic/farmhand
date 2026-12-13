@@ -193,7 +193,7 @@ class FarmlandService:
                 season_number=card.season.number,
                 season_status=card.season.status,
                 crop=card.crop.fruit_type if card.crop else None,
-                cover_crop=card.cover_crop,
+                cover_crop=card.cover_crop.fruit_type if card.cover_crop else None,
                 harvested_at=card.harvested_at,
             )
             for card in cards
@@ -273,7 +273,7 @@ class FarmlandService:
         main_farmland: Farmland, farmland_numbers: list[int] | None
     ) -> list[Farmland]:
         """
-        Resolve and validate the farmland numbers to release from a main farmland's group.
+        Resolve and validate the farmland numbers to release from a main farmland group.
 
         :param main_farmland: (Farmland) the main farmland to release members from.
         :param farmland_numbers: (list[int] | None) the numbers of the members to release.

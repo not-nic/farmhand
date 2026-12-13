@@ -175,10 +175,10 @@ class SeasonService:
     ) -> SeasonFarmlandCardResponse:
         """
         Update (or create) a season's card for a farmland.
-        :param season: the season the card belongs to.
-        :param farmland_number: the number of the farmland.
-        :param update: the update request model.
-        :return: the updated card response model.
+        :param season: The season the card belongs to.
+        :param farmland_number: The number of the farmland.
+        :param update: The update request model.
+        :return: The updated card response model.
         :raises: ValueError if the season is completed, or the farmland isn't owned.
         :raises: LookupError if the farmland or the crop type doesn't exist.
         """
@@ -206,6 +206,10 @@ class SeasonService:
         if "crop" in update_data:
             crop_type = update_data.pop("crop")
             update_data["crop_id"] = self._resolve_crop_id(season.farm_id, crop_type)
+
+        if "cover_crop" in update_data:
+            cover_crop_type = update_data.pop("cover_crop")
+            update_data["cover_crop_id"] = self._resolve_crop_id(season.farm_id, cover_crop_type)
 
         if update_data:
             self.season_farmland_repository.update(card, **update_data)
@@ -281,9 +285,10 @@ class SeasonService:
     def _resolve_crop_id(self, farm_id: UUID, crop_type: str | None) -> int | None:
         """
         Resolve a fruit type string into a crop id within a farm, validating it exists.
-        :param farm_id: The id of the farm to resolve the crop within.
-        :param crop_type: The fruit type to resolve, or None to clear the crop.
-        :return: The crop's id, or None.
+
+        :param farm_id: (UUID) the farm to resolve the crop within.
+        :param crop_type: (str | None) the fruit type to resolve, or None to clear it.
+        :return: (int | None) the crop's id, or None.
         :raises: LookupError if the fruit type doesn't exist on the farm.
         """
         if crop_type is None:
@@ -390,7 +395,7 @@ class SeasonService:
             size_ha=card.farmland.field_size_ha,
             is_farmable=card.farmland.is_farmable,
             crop=card.crop.fruit_type if card.crop else None,
-            cover_crop=card.cover_crop,
+            cover_crop=card.cover_crop.fruit_type if card.cover_crop else None,
             limed=card.limed,
             slurry=card.slurry,
             manure=card.manure,

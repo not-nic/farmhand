@@ -24,7 +24,7 @@ class TestMetricService:
     @pytest.fixture
     def edge_case_crop(self, farm_crops):
         """Fixture of an edge case crop (one with 0 base yield / 0 nitrogen)."""
-        return next(crop for crop in farm_crops if crop.fruit_type == "OILSEED_RADISH")
+        return next(crop for crop in farm_crops if crop.fruit_type == "OILSEEDRADISH")
 
     @pytest.fixture
     def farmland_repository(self, db):

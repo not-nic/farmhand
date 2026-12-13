@@ -5,7 +5,7 @@ see: base_repository.py to see the base repository to inherit from.
 
 from uuid import UUID
 
-from sqlalchemy import Row, and_, func, select
+from sqlalchemy import Row, and_, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from src.api.core.db.models.crops import Crop
@@ -93,11 +93,13 @@ class SeasonFarmlandRepository(Repository[SeasonFarmland]):
 
     def count_for_crop(self, crop_id: int) -> int:
         """
-        Count the season farmland cards using a crop.
+        Count the season farmland cards using a crop, as either its main crop or cover crop.
         :param crop_id: The id of the crop.
         :return: The number of cards using the crop.
         """
-        stmt = select(func.count(SeasonFarmland.id)).where(SeasonFarmland.crop_id == crop_id)
+        stmt = select(func.count(SeasonFarmland.id)).where(
+            or_(SeasonFarmland.crop_id == crop_id, SeasonFarmland.cover_crop_id == crop_id)
+        )
         return self.db.execute(stmt).scalar_one()
 
     def create_season_cards(

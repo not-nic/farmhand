@@ -72,9 +72,10 @@ def farm(farms) -> Farm:
 @pytest.fixture
 def farm_crops(farms, db) -> list[Crop]:
     """
-    Fixture seeding a base set of crops (Wheat, Barley, Maize, Oilseed Radish)
-    on the base game farm, mirroring what creating a farm from a map (or the
-    default crops fallback) would create.
+    Fixture seeding a base set of crops (Wheat, Barley, Maize, Canola, Oilseed
+    Radish) on the base game farm, mirroring what creating a farm from a map
+    (or the default crops fallback) would create. Oilseed Radish is flagged
+    as a cover crop, as 'create_from_map' does for its real fruit type.
     :param farms: farms fixture.
     :param db: database session fixture.
     :return: a list of crops.
@@ -134,7 +135,19 @@ def farm_crops(farms, db) -> list[Crop]:
                     "harvested_in": ["October", "November"],
                 },
                 {
-                    "fruit_type": "OILSEED_RADISH",
+                    "fruit_type": "CANOLA",
+                    "name": "Canola",
+                    "yield_liters_per_sqm": 0.72,
+                    "seed_liters_per_sqm": 0.015,
+                    "nitrogen_per_kg_ha": 180.0,
+                    "price_per_liter": 0.45,
+                    "root_crop": False,
+                    "needs_rolling": True,
+                    "planted_in": ["August"],
+                    "harvested_in": ["July"],
+                },
+                {
+                    "fruit_type": "OILSEEDRADISH",
                     "name": "Oilseed Radish",
                     "yield_liters_per_sqm": 0,
                     "seed_liters_per_sqm": 0.03,

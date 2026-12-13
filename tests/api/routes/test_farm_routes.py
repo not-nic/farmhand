@@ -521,6 +521,24 @@ class TestFarmRoutes:
             },
         ]
 
+    def test_get_crop_history_excludes_cover_crops(
+        self, client, session, farms, active_season, farm_crops
+    ):
+        """
+        Test that a card's cover crop never appears as a crop history entry,
+        only its main crop (if any).
+        """
+        farm_id = farms[0].id
+
+        client.put(
+            f"{self.url}/{farm_id}/seasons/{active_season.number}/farmlands/2",
+            json={"cover_crop": "OILSEEDRADISH"},
+        )
+
+        result = client.get(f"{self.url}/{farm_id}/crop-history")
+        assert result.status_code == status.HTTP_200_OK
+        assert result.json()["entries"] == []
+
     def test_get_crop_history_uses_the_combined_field_size(
         self,
         client,

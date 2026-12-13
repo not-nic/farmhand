@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from sqlalchemy import UUID, Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import UUID, Boolean, DateTime, ForeignKey, Integer, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.schema import UniqueConstraint
 
@@ -36,9 +36,10 @@ class SeasonFarmland(SqlAlchemyBase):
     farmland: Mapped[Farmland] = relationship("Farmland", back_populates="season_farmlands")
 
     crop_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("crops.id"), nullable=True)
-    crop: Mapped[Crop | None] = relationship("Crop")
+    crop: Mapped[Crop | None] = relationship("Crop", foreign_keys=[crop_id])
 
-    cover_crop: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    cover_crop_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("crops.id"), nullable=True)
+    cover_crop: Mapped[Crop | None] = relationship("Crop", foreign_keys=[cover_crop_id])
 
     limed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     slurry: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -64,7 +65,7 @@ class SeasonFarmland(SqlAlchemyBase):
         return not any(
             (
                 self.crop_id,
-                self.cover_crop,
+                self.cover_crop_id,
                 self.limed,
                 self.slurry,
                 self.manure,

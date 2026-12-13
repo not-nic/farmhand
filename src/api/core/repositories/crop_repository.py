@@ -8,7 +8,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from src.api.constants import CropOrigin
+from src.api.constants import CropOrigin, DefaultCoverCrops
 from src.api.core.db.models.crops import Crop
 from src.api.core.repositories import Repository
 from src.api.core.schema.maps.maps import MapCropModel
@@ -73,7 +73,13 @@ class CropRepository(Repository[Crop]):
         :return: The newly created crop objects.
         """
         created = [
-            Crop(farm_id=farm_id, origin=CropOrigin.MAP, **crop.model_dump()) for crop in crops
+            Crop(
+                farm_id=farm_id,
+                origin=CropOrigin.MAP,
+                cover_crop=crop.fruit_type.upper() in DefaultCoverCrops,
+                **crop.model_dump(),
+            )
+            for crop in crops
         ]
         self.db.add_all(created)
         self.db.flush()

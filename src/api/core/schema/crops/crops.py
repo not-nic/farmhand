@@ -42,6 +42,7 @@ class CropResponse(BaseModel):
     seed_rates: SeedRates | None = None
     root_crop: bool
     needs_rolling: bool
+    cover_crop: bool
     hidden: bool
     planted_in: list[str]
     harvested_in: list[str]
@@ -75,6 +76,7 @@ class CropCreateRequest(BaseModel):
     seed_rates: SeedRates | None = None
     root_crop: bool = False
     needs_rolling: bool = False
+    cover_crop: bool = False
     planted_in: MonthList
     harvested_in: MonthList
 
@@ -98,6 +100,7 @@ class CropUpdate(BaseModel):
     seed_rates: SeedRates | None = None
     root_crop: bool | None = None
     needs_rolling: bool | None = None
+    cover_crop: bool | None = None
     hidden: bool | None = None
     planted_in: MonthList | None = None
     harvested_in: MonthList | None = None

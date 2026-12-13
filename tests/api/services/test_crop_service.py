@@ -152,6 +152,18 @@ class TestCropService:
         assert updated.yield_per_ha == 9999.0
         assert updated.fruit_type == "WHEAT"
 
+    def test_update_crop_cover_crop_flag_when_in_use(self, db, farm_crops, farm, active_season):
+        """
+        Test that a crop's 'cover_crop' flag can be changed when the crop is in use on a season card.
+        """
+        crop = next(crop for crop in farm_crops if crop.fruit_type == "OILSEEDRADISH")
+        card = SeasonFarmlandRepository(db).get_all_for_season(active_season.id)[0]
+        SeasonFarmlandRepository(db).update(card, cover_crop_id=crop.id)
+
+        updated = CropService(db).update_crop(crop, CropUpdate(cover_crop=False))
+
+        assert updated.cover_crop is False
+
     def test_update_crop_name_clashing_with_another_crop_raises(self, db, farm_crops, farm):
         """
         Test that updating a crop's name to clash with another of the farm's
@@ -210,6 +222,29 @@ class TestCropService:
 
         card = SeasonFarmlandRepository(db).get_all_for_season(active_season.id)[0]
         SeasonFarmlandRepository(db).update(card, crop_id=crop.id)
+
+        with pytest.raises(ValueError):
+            service.delete_crop(crop)
+
+    def test_delete_a_crop_in_use_as_a_cover_crop_raises(self, db, farm_crops, farm, active_season):
+        """
+        Test that deleting a custom crop used as a season card's cover crop raises a ValueError.
+        """
+        request = CropCreateRequest(
+            name="Clover",
+            yield_per_ha=0.0,
+            seed_liters_per_ha=10.0,
+            root_crop=False,
+            needs_rolling=False,
+            cover_crop=True,
+            planted_in=["April"],
+            harvested_in=["October"],
+        )
+        service = CropService(db)
+        crop = service.create_custom_crop(farm.id, request)
+
+        card = SeasonFarmlandRepository(db).get_all_for_season(active_season.id)[0]
+        SeasonFarmlandRepository(db).update(card, cover_crop_id=crop.id)
 
         with pytest.raises(ValueError):
             service.delete_crop(crop)
