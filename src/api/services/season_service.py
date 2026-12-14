@@ -85,7 +85,7 @@ class SeasonService:
             farm_id=farm.id, number=next_number, status=SeasonStatus.PLANNED
         )
 
-        owned_farmlands = self._owned_non_member_farmlands(farm.id)
+        owned_farmlands = self._owned_top_level_farmlands(farm.id)
         self._create_missing_cards(season, owned_farmlands)
         self.season_repository.save()
 
@@ -109,7 +109,7 @@ class SeasonService:
 
         self.season_repository.update(season, status=SeasonStatus.ACTIVE, started_at=datetime.now())
 
-        owned_farmlands = self._owned_non_member_farmlands(farm.id)
+        owned_farmlands = self._owned_top_level_farmlands(farm.id)
         self._create_missing_cards(season, owned_farmlands)
         self.season_repository.save()
 
@@ -119,6 +119,9 @@ class SeasonService:
         its planned season if one exists, unless a card already exists there.
         :param farmland: (Farmland) the farmland to add cards for.
         """
+        if not farmland.is_field:
+            return
+
         for season in self._active_and_planned_seasons(farmland.farm_id):
             self._create_missing_cards(season, [farmland])
 
@@ -300,15 +303,19 @@ class SeasonService:
 
         return crop.id
 
-    def _owned_non_member_farmlands(self, farm_id: UUID) -> list[Farmland]:
+    def _owned_top_level_farmlands(self, farm_id: UUID) -> list[Farmland]:
         """
-        Get a farm's owned farmlands, excluding members of a combined field
+        Get a farm's owned fields, excluding members of a combined field
         (only their main farmland should get a card).
         :param farm_id: the id of the farm.
-        :return: a list of owned, non-member farmlands.
+        :return: a list of owned, top-level fields.
         """
         owned_farmlands = self.farmland_repository.get_all_for_farm(farm_id, owned=True)
-        return [farmland for farmland in owned_farmlands if farmland.combined_into_id is None]
+        return [
+            farmland
+            for farmland in owned_farmlands
+            if farmland.is_field and farmland.combined_into_id is None
+        ]
 
     def _active_and_planned_seasons(self, farm_id: UUID) -> list[Season]:
         """
@@ -393,7 +400,7 @@ class SeasonService:
             farmland_number=card.farmland.number,
             farmland_name=card.farmland.name,
             size_ha=card.farmland.field_size_ha,
-            is_farmable=card.farmland.is_farmable,
+            type=card.farmland.type,
             crop=card.crop.fruit_type if card.crop else None,
             cover_crop=card.cover_crop.fruit_type if card.cover_crop else None,
             limed=card.limed,

@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import status
 
-from src.api.constants import SeasonStatus
+from src.api.constants import FarmlandType, SeasonStatus
 from src.api.core.repositories import (
     CropRepository,
     FarmlandRepository,
@@ -508,6 +508,50 @@ class TestSeasonRoutes:
 
         cards = season_farmland_repository.get_all_for_season(planned_season.id)
         assert {card.farmland.number for card in cards} == {main.number}
+
+    def test_create_planned_season_skips_marked_land(
+        self, client, session, farms, active_season, base_game_farmlands, farmland_repository
+    ):
+        """
+        Test that creating the planned season doesn't create a card for a farmland marked as something other than a field.
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param active_season: (Season) active season fixture.
+        :param base_game_farmlands: (list[Farmland]) base game farmlands fixture.
+        :param farmland_repository: (FarmlandRepository) farmland repository fixture.
+        """
+        farmland_repository.update(base_game_farmlands[1], type=FarmlandType.MEADOW)
+
+        result = client.post(self.season_url(farm_id=farms[0].id))
+        board = client.get(self.season_url(farm_id=farms[0].id, number=result.json()["number"]))
+        card_numbers = {card["farmland_number"] for card in board.json()["cards"]}
+
+        assert base_game_farmlands[1].number not in card_numbers
+
+    def test_start_season_skips_marked_land(
+        self, client, session, farms, active_season, base_game_farmlands, farmland_repository
+    ):
+        """
+        Test that starting a season doesn't create a card for a farmland marked as something other than a field.
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param active_season: (Season) active season fixture.
+        :param base_game_farmlands: (list[Farmland]) base game farmlands fixture.
+        :param farmland_repository: (FarmlandRepository) farmland repository fixture.
+        """
+        farmland_repository.update(base_game_farmlands[1], type=FarmlandType.MEADOW)
+
+        create_result = client.post(self.season_url(farm_id=farms[0].id))
+        planned_number = create_result.json()["number"]
+
+        client.post(self.season_url(farm_id=farms[0].id, number=planned_number, suffix="/start"))
+
+        board = client.get(self.season_url(farm_id=farms[0].id, number=planned_number))
+        card_numbers = {card["farmland_number"] for card in board.json()["cards"]}
+
+        assert base_game_farmlands[1].number not in card_numbers
 
     async def test_season_metrics_use_the_combined_field_size(
         self, client, session, farms, active_season, base_game_farmlands, farm_crops

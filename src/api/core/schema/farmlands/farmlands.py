@@ -8,12 +8,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, PrivateAttr, computed_field
 
-from src.api.constants import FertilizerStates, WeedStates
+from src.api.constants import FarmlandType, FertilizerStates, WeedStates
 from src.api.core.schema.precision_farming import SoilTypeValues
-
-# Minimum percentage of a farmland's area that must be classified as
-# "farmland" for it to be considered farmable. Mirrors the map-viewer's rule.
-FARMLAND_THRESHOLD = 95
 
 
 class PrecisionFarmlandStateModel(BaseModel):
@@ -53,7 +49,7 @@ class FarmlandResponse(BaseModel):
 
     coordinates: list | None = None
     soil_types: SoilTypeValues | None = None
-    area_types: dict[str, float] | None = None
+    type: FarmlandType
 
     plowed: bool
     rolled: bool
@@ -85,24 +81,6 @@ class FarmlandResponse(BaseModel):
             return None
         scale = self.price_scale if self.price_scale is not None else 1
         return float(self.size_ha) * float(self.price_per_ha) * float(scale)
-
-    @computed_field
-    @property
-    def is_farmable(self) -> bool:
-        """
-        Whether this farmland is farmable: starting plots always count, otherwise
-        it's farmable when at least 95% of its area is classified as 'farmland'.
-        """
-        if self.starting:
-            return True
-
-        if not self.area_types:
-            return False
-
-        farmland_percent = next(
-            (value for key, value in self.area_types.items() if key.lower() == "farmland"), 0
-        )
-        return farmland_percent >= FARMLAND_THRESHOLD
 
     @computed_field
     @property
@@ -143,6 +121,7 @@ class FarmlandUpdate(BaseModel):
     """
 
     name: str | None = None
+    type: FarmlandType | None = None
     plowed: bool | None = None
     rolled: bool | None = None
     mulched: bool | None = None

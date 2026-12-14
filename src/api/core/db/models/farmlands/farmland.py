@@ -7,7 +7,7 @@ from sqlalchemy import JSON, UUID, Boolean, DateTime, Enum, ForeignKey, Integer,
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.schema import UniqueConstraint
 
-from src.api.constants import WeedStates
+from src.api.constants import FarmlandType, WeedStates
 from src.api.core.db.models._model_base import SqlAlchemyBase
 
 if TYPE_CHECKING:
@@ -17,11 +17,6 @@ if TYPE_CHECKING:
         PrecisionFarmlandState,
         SeasonFarmland,
     )
-
-# Minimum percentage of a farmland's area that must be classified as "farmland"
-# (as opposed to city, forest, water etc.) for it to be considered farmable.
-# Mirrors the rule used by the map-viewer (see FarmlandOverview.vue).
-FARMLAND_THRESHOLD = 95
 
 
 class Farmland(SqlAlchemyBase):
@@ -40,7 +35,7 @@ class Farmland(SqlAlchemyBase):
         owned: whether the current player owns this farmland.
         coordinates: polygon data, in map metres.
         soil_types: percentage of the farmland covered by each soil type.
-        area_types: percentage of the farmland covered by each area type.
+        type: how the farmland is marked, e.g. a field, yard or meadow.
         plowed: boolean if the farmland is plowed.
         rolled: boolean if the farmland is rolled.
         mulched: boolean if the farmland is mulched.
@@ -71,7 +66,10 @@ class Farmland(SqlAlchemyBase):
 
     coordinates: Mapped[list | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     soil_types: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
-    area_types: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+
+    type: Mapped[FarmlandType] = mapped_column(
+        Enum(FarmlandType, native_enum=False), nullable=False, default=FarmlandType.FIELD
+    )
 
     plowed: Mapped[bool] = mapped_column(Boolean, nullable=True, default=True)
     rolled: Mapped[bool] = mapped_column(Boolean, nullable=True, default=True)
@@ -177,19 +175,9 @@ class Farmland(SqlAlchemyBase):
         return all((self.owned, self.combined_into_id is None, not self.members))
 
     @property
-    def is_farmable(self) -> bool:
+    def is_field(self) -> bool:
         """
-        Whether this farmland is considered farmable, using the 'area-types' value
-        from the data-api, and if the farmland area is over 95%.
-        :return: (bool) if the farmland is farmable.
+        Check if this farmland is marked as a field, so it's included in the season plan.
+        :return: (bool) if the farmland is a field.
         """
-        if self.starting:
-            return True
-
-        if not self.area_types:
-            return False
-
-        farmland_percent = next(
-            (value for key, value in self.area_types.items() if key.lower() == "farmland"), 0
-        )
-        return farmland_percent >= FARMLAND_THRESHOLD
+        return self.type == FarmlandType.FIELD

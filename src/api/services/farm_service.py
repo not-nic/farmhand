@@ -154,7 +154,7 @@ class FarmService:
 
     def get_metrics(self, farm: Farm) -> FarmMetricsResponse:
         """
-        Get a farm's farm-wide metrics: owned area/count, total and farmable
+        Get a farm's farm-wide metrics: owned area/count, total and field
         farmland counts, and the current active season's number.
         :param farm: the farm to get metrics for.
         :return: (FarmMetricsResponse) the farm's metrics.
@@ -166,6 +166,6 @@ class FarmService:
             owned_area_ha=sum(float(farmland.size_ha or 0) for farmland in owned_farmlands),
             owned_farmland_count=len(owned_farmlands),
             total_farmland_count=len(farmlands),
-            farmable_farmland_count=sum(1 for farmland in farmlands if farmland.is_farmable),
+            field_farmland_count=sum(1 for farmland in farmlands if farmland.is_field),
             active_season_number=farm.active_season.number if farm.active_season else None,
         )

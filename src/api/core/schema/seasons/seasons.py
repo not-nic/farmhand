@@ -7,7 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-from src.api.constants import SeasonStatus
+from src.api.constants import FarmlandType, SeasonStatus
 
 
 class SeasonResponse(BaseModel):
@@ -45,7 +45,7 @@ class SeasonFarmlandCardResponse(BaseModel):
     farmland_number: int
     farmland_name: str | None = None
     size_ha: float
-    is_farmable: bool
+    type: FarmlandType
     crop: str | None = None
     cover_crop: str | None = None
     limed: bool

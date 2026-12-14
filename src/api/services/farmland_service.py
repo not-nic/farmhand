@@ -6,6 +6,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from src.api.constants import FarmlandType
 from src.api.core.db.models.farmlands import Farmland
 from src.api.core.db.models.farms import Farm
 from src.api.core.logger import logger
@@ -56,19 +57,19 @@ class FarmlandService:
         self,
         current_farm: Farm,
         owned: bool | None = None,
-        farmable: bool | None = None,
+        farmland_type: FarmlandType | None = None,
     ) -> dict:
         """
-        Get all farmlands associated with a farm, optionally filtered by ownership or farmability.
+        Get all farmlands associated with a farm, optionally filtered by ownership or type.
         :param current_farm: the current farm to get farmlands from
         :param owned: filter to only owned (True) or unowned (False) farmlands.
-        :param farmable: filter to only farmable (True) or unfarmable (False) farmlands.
+        :param farmland_type: filter to only farmlands of this type.
         :return: a dict containing the filtered farmlands and the amount.
         """
         farmlands = self.farmland_repository.get_all_for_farm(current_farm.id, owned=owned)
 
-        if farmable is not None:
-            farmlands = [farmland for farmland in farmlands if farmland.is_farmable == farmable]
+        if farmland_type is not None:
+            farmlands = [farmland for farmland in farmlands if farmland.type == farmland_type]
 
         farmland_details = [self.get_farmland_details(farmland) for farmland in farmlands]
         return FarmlandsResponse(
@@ -77,7 +78,8 @@ class FarmlandService:
 
     def update_farmland(self, farmland: Farmland, farmland_update: FarmlandUpdate) -> None:
         """
-        Update a farmland and its associated work-state with FarmlandUpdate data.
+        Update a farmland and its associated work-state with FarmlandUpdate data,
+        adding or removing its season cards when an owned farmland's type changes.
         :param farmland: The farmland to update
         :param farmland_update: the farmland update request
         """
@@ -88,7 +90,17 @@ class FarmlandService:
             farmland_update,
         )
         update_data = farmland_update.model_dump(exclude_unset=True)
+        previous_type = farmland.type
+
         self.farmland_repository.update_obj(farmland, **update_data)
+
+        if all((farmland.type != previous_type, farmland.owned, farmland.combined_into_id is None)):
+            if farmland.is_field:
+                self.season_service.add_farmland_cards(farmland)
+            else:
+                self.season_service.remove_unstarted_cards(farmland)
+
+        self.farmland_repository.save()
 
     def purchase_farmland(self, farmland: Farmland) -> None:
         """

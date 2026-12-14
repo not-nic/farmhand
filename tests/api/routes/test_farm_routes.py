@@ -196,7 +196,6 @@ class TestFarmRoutes:
             assert float(farmland.size_ha) == expected["size_ha"]
             assert farmland.coordinates == expected["coordinates"]
             assert farmland.soil_types == expected["soil_types"]
-            assert farmland.area_types == expected["area_types"]
             # a base game farm creates a base_game_state subrow for every farmland.
             assert farmland.base_game_state is not None
             assert farmland.precision_state is None
@@ -444,8 +443,8 @@ class TestFarmRoutes:
         assert metrics["owned_farmland_count"] == len(owned)
         assert metrics["total_farmland_count"] == len(base_game_farmlands)
         assert metrics["owned_area_ha"] == sum(float(farmland.size_ha) for farmland in owned)
-        assert metrics["farmable_farmland_count"] == sum(
-            1 for farmland in base_game_farmlands if farmland.is_farmable
+        assert metrics["field_farmland_count"] == sum(
+            1 for farmland in base_game_farmlands if farmland.is_field
         )
         assert metrics["active_season_number"] == active_season.number
 

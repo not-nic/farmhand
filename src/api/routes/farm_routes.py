@@ -161,7 +161,7 @@ async def get_farm_metrics(
     farm: CurrentFarm,
 ) -> FarmMetricsResponse:
     """
-    Get a farm's farm-wide metrics: owned area/count, total and farmable
+    Get a farm's farm-wide metrics: owned area/count, total and field
     farmland counts, and the current active season's number.
     :param id: The ID of the farm to get metrics for
     :param db: database session dependency.

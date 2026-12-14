@@ -74,7 +74,7 @@ class FarmlandRepository(Repository[Farmland]):
     def update_obj(self, farmland: Farmland, **kwargs) -> Farmland:
         """
         Update the details of a farmland and any associated state relationship
-        such as base_game_state or precision_state.
+        such as base_game_state or precision_state, without committing.
         :param farmland: The farmland instance to update.
         :param kwargs: Parameters to update, e.g. {name: "Top Fields"}.
         :return: The updated farmland object.
@@ -89,20 +89,15 @@ class FarmlandRepository(Repository[Farmland]):
         if farmland.base_game_state:
             base_state_kwargs = {key: kwargs[key] for key in base_state_values if key in kwargs}
             if base_state_kwargs:
-                Repository(self.db, BaseGameFarmlandState).update(
-                    farmland.base_game_state, **base_state_kwargs
-                )
+                self._set_fields(farmland.base_game_state, **base_state_kwargs)
 
         if farmland.precision_state:
             precision_state_kwargs = {
                 key: kwargs[key] for key in precision_state_values if key in kwargs
             }
             if precision_state_kwargs:
-                Repository(self.db, PrecisionFarmlandState).update(
-                    farmland.precision_state, **precision_state_kwargs
-                )
+                self._set_fields(farmland.precision_state, **precision_state_kwargs)
 
-        self.db.commit()
         return farmland
 
     def create_from_map(
@@ -165,3 +160,13 @@ class FarmlandRepository(Repository[Farmland]):
             member.combined_into = None
 
         return main_farmland
+
+    @staticmethod
+    def _set_fields(obj: object, **kwargs) -> None:
+        """
+        Set fields on an already-fetched object, without committing.
+        :param obj: (object) the model instance to update.
+        :param kwargs: fields to set, e.g. {limed: True}.
+        """
+        for key, value in kwargs.items():
+            setattr(obj, key, value)
