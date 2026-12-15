@@ -206,6 +206,7 @@ class FarmlandService:
                 season_status=card.season.status,
                 crop=card.crop.fruit_type if card.crop else None,
                 cover_crop=card.cover_crop.fruit_type if card.cover_crop else None,
+                fallow=card.fallow,
                 harvested_at=card.harvested_at,
             )
             for card in cards

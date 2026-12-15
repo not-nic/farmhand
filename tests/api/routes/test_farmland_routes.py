@@ -473,9 +473,9 @@ class TestFarmlandRoutes:
         result = client.get(self.farmland_url(farm.id, base_game_farmland.number, "history"))
 
         assert result.status_code == status.HTTP_200_OK
-        assert [(entry["crop"], entry["cover_crop"]) for entry in result.json()] == [
-            ("WHEAT", "OILSEEDRADISH")
-        ]
+        assert [
+            (entry["crop"], entry["cover_crop"], entry["fallow"]) for entry in result.json()
+        ] == [("WHEAT", "OILSEEDRADISH", False)]
 
     def test_get_farmland_history_for_a_farmland_with_no_cards(
         self, client, farm, base_game_farmlands

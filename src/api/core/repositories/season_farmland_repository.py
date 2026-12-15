@@ -59,12 +59,12 @@ class SeasonFarmlandRepository(Repository[SeasonFarmland]):
 
     def get_crop_history_for_farm(self, farm_id: UUID) -> list[Row]:
         """
-        Get every season farmland card with a crop assigned for a farm, joined
-        with its season, farmland, and crop, ordered by season number then
-        farmland number. The inner join excludes cards without a crop.
-        :param farm_id: The id of the farm.
-        :return: (list) of season numbers, the farmland, the farmland name, crop types,
-        and the field size.
+        Get a farm's rotation rows: one per planted or fallow card, ordered by
+        season then farmland number.
+
+        :param farm_id: (UUID) farm to get history for
+        :return: (list[Row]) season_number, farmland_number, farmland_name, crop,
+            fallow and field_size_ha per card
         """
         member = aliased(Farmland)
         members_size_ha = (
@@ -80,13 +80,17 @@ class SeasonFarmlandRepository(Repository[SeasonFarmland]):
                 Farmland.number.label("farmland_number"),
                 Farmland.name.label("farmland_name"),
                 Crop.fruit_type.label("crop"),
+                SeasonFarmland.fallow.label("fallow"),
                 (func.coalesce(Farmland.size_ha, 0) + members_size_ha).label("field_size_ha"),
             )
             .select_from(SeasonFarmland)
             .join(Season, SeasonFarmland.season_id == Season.id)
             .join(Farmland, SeasonFarmland.farmland_id == Farmland.id)
-            .join(Crop, SeasonFarmland.crop_id == Crop.id)
-            .where(Season.farm_id == farm_id)
+            .outerjoin(Crop, SeasonFarmland.crop_id == Crop.id)
+            .where(
+                Season.farm_id == farm_id,
+                or_(SeasonFarmland.crop_id.is_not(None), SeasonFarmland.fallow),
+            )
             .order_by(Season.number, Farmland.number)
         )
         return list(self.db.execute(stmt).all())
