@@ -83,6 +83,18 @@ class WeedStates(StrEnum):
     SPRAYED_WEEDS = "sprayed"
 
 
+class FarmlandType(StrEnum):
+    """
+    How a farmland is used. Only fields are included in the season plan.
+    """
+
+    FIELD = "field"
+    YARD = "yard"
+    MEADOW = "meadow"
+    FOREST = "forest"
+    OTHER = "other"
+
+
 class SoilTypes(StrEnum):
     """
     Types of soil found on a farmland, keyed the same way as the data-api's

@@ -75,5 +75,5 @@ class FarmMetricsResponse(BaseModel):
     owned_area_ha: float
     owned_farmland_count: int
     total_farmland_count: int
-    farmable_farmland_count: int
+    field_farmland_count: int
     active_season_number: int | None = None

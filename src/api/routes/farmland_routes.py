@@ -3,7 +3,7 @@ API Routes for a farm's farmlands.
 
 Routes:
 - GET /farms/{id}/farmlands: Get all farmlands for a farm, with optional 'owned' and
-      'farmable' filters.
+      'type' filters.
 - GET /farms/{id}/farmlands/{number}: Get a farmland by its number.
 - PATCH /farms/{id}/farmlands/{number}: Update a farmland's name and work state.
 - POST /farms/{id}/farmlands/{number}/purchase: Purchase an unowned farmland.
@@ -21,8 +21,9 @@ Dependencies:
 
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Path, status
+from fastapi import APIRouter, HTTPException, Path, Query, status
 
+from src.api.constants import FarmlandType
 from src.api.core.dependencies import CurrentFarm, CurrentFarmland, SessionDep
 from src.api.core.schema.farmlands import (
     FarmlandCombineRequest,
@@ -40,18 +41,20 @@ async def get_farmlands(
     db: SessionDep,
     current_farm: CurrentFarm,
     owned: bool | None = None,
-    farmable: bool | None = None,
+    farmland_type: Annotated[FarmlandType | None, Query(alias="type")] = None,
 ) -> dict:
     """
     Get all farmlands associated with a farm.
     :param db: database session dependency
     :param current_farm: the farm for the logged-in user
     :param owned: filter to only owned (True) or unowned (False) farmlands.
-    :param farmable: filter to only farmable (True) or unfarmable (False) farmlands.
+    :param farmland_type: filter to only farmlands of this type.
     :return: (FarmlandsResponse) of farmland information and the amount of farmlands.
     """
     farmland_service = FarmlandService(db)
-    return farmland_service.get_all_farmlands(current_farm, owned=owned, farmable=farmable)
+    return farmland_service.get_all_farmlands(
+        current_farm, owned=owned, farmland_type=farmland_type
+    )
 
 
 @router.get("/{number}", status_code=status.HTTP_200_OK)

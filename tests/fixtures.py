@@ -188,7 +188,7 @@ def mock_map_response(httpserver):
     """
     Fixture providing a realistic data-api 'GET /maps/{id}' response, used when
     creating a farm: a handful of farmlands (one starting/default plot, one
-    that isn't farmable), a couple of assets, and the map's dimensions.
+    that isn't a field), a couple of assets, and the map's dimensions.
     :param httpserver: pytest-httpserver fixture.
     :return: (tuple) of the httpserver instance and the raw mock response payload.
     """
@@ -380,7 +380,6 @@ def base_game_farmlands(farms: list[Farm], db) -> list[Farmland]:
             "mulched": True,
             "weeds": WeedStates.NO_WEEDS,
             "soil_types": {"loam": 100.0},
-            "area_types": {"farmland": 100.0},
             "coordinates": [[0, 0], [10, 0], [10, 10], [0, 10]],
             "state": {"fertilized": FertilizerStates.ONE_HUNDRED_PERCENT, "limed": True},
         },
@@ -396,7 +395,6 @@ def base_game_farmlands(farms: list[Farm], db) -> list[Farmland]:
             "mulched": False,
             "weeds": WeedStates.MEDIUM_WEEDS,
             "soil_types": {"sandy_loam": 100.0},
-            "area_types": {"farmland": 30.0, "forest": 70.0},
             "coordinates": [[0, 0], [20, 0], [20, 20], [0, 20]],
             "state": {"fertilized": FertilizerStates.FIFTY_PERCENT, "limed": True},
         },
@@ -412,7 +410,6 @@ def base_game_farmlands(farms: list[Farm], db) -> list[Farmland]:
             "mulched": False,
             "weeds": WeedStates.MEDIUM_WEEDS,
             "soil_types": {"loamy_sand": 100.0},
-            "area_types": {"farmland": 100.0},
             "coordinates": [[0, 0], [10, 0], [10, 10], [0, 10]],
             "state": {"fertilized": FertilizerStates.FIFTY_PERCENT, "limed": True},
         },
@@ -454,7 +451,6 @@ def precision_farming_farmlands(farms: list[Farm], db) -> list[Farmland]:
             "mulched": True,
             "weeds": WeedStates.NO_WEEDS,
             "soil_types": {"sandy_loam": 100.0},
-            "area_types": {"farmland": 100.0},
             "coordinates": [[0, 0], [10, 0], [10, 10], [0, 10]],
             "state": {"nitrogen_level": 200, "ph_level": 6.500},
         },
@@ -470,7 +466,6 @@ def precision_farming_farmlands(farms: list[Farm], db) -> list[Farmland]:
             "mulched": False,
             "weeds": WeedStates.MEDIUM_WEEDS,
             "soil_types": {"loam": 100.0},
-            "area_types": {"farmland": 20.0, "forest": 80.0},
             "coordinates": [[0, 0], [20, 0], [20, 20], [0, 20]],
             "state": {"nitrogen_level": 100, "ph_level": 5.0},
         },
@@ -486,7 +481,6 @@ def precision_farming_farmlands(farms: list[Farm], db) -> list[Farmland]:
             "mulched": False,
             "weeds": WeedStates.MEDIUM_WEEDS,
             "soil_types": {"silty_clay": 100.0},
-            "area_types": {"farmland": 100.0},
             "coordinates": [[0, 0], [10, 0], [10, 10], [0, 10]],
             "state": {"nitrogen_level": 100, "ph_level": 5.0},
         },

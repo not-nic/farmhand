@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import status
 
-from src.api.constants import SeasonStatus
+from src.api.constants import FarmlandType, SeasonStatus
 from src.api.core.repositories import (
     CropRepository,
     FarmlandRepository,
@@ -275,6 +275,46 @@ class TestSeasonRoutes:
         assert clear_result.status_code == status.HTTP_200_OK
         assert clear_result.json()["cover_crop"] is None
 
+    def test_update_season_farmland_card_swaps_fallow_and_crop(
+        self, client, session, farms, active_season, farm_crops
+    ):
+        """
+        Test that a card's crop and fallow replace each other when either is set.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) unit test user session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param active_season: (Season) active season fixture.
+        :param farm_crops: (list[Crop]) the farm's crops.
+        """
+        url = f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1"
+        client.put(url, json={"crop": "WHEAT"})
+
+        fallow = client.put(url, json={"fallow": True}).json()
+        planted = client.put(url, json={"crop": "BARLEY"}).json()
+
+        assert (fallow["crop"], fallow["fallow"]) == (None, True)
+        assert (planted["crop"], planted["fallow"]) == ("BARLEY", False)
+
+    def test_update_season_farmland_card_with_fallow_and_crop_returns_422(
+        self, client, session, farms, active_season, farm_crops
+    ):
+        """
+        Test that a 422 is returned when one update sets both 'fallow' and a crop.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) unit test user session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param active_season: (Season) active season fixture.
+        :param farm_crops: (list[Crop]) the farm's crops.
+        """
+        result = client.put(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1",
+            json={"fallow": True, "crop": "WHEAT"},
+        )
+
+        assert result.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+
     def test_update_season_farmland_card_with_unknown_crop_returns_404(
         self, client, session, farms, active_season, farm_crops
     ):
@@ -367,12 +407,16 @@ class TestSeasonRoutes:
 
     async def test_get_season_metrics(self, client, session, farms, active_season, farm_crops, db):
         """
-        Test a season's metrics against a hand calculation: one card (farmland 1,
-        15.0ha) gets a crop assigned, the other (farmland 2, 20.0ha) doesn't.
+        Test a season's metrics against a hand calculation: farmland 1 (15.0ha)
+        is planted with wheat, farmland 2 (20.0ha) is fallow.
         """
         client.put(
             f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1",
             json={"crop": "WHEAT"},
+        )
+        client.put(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/2",
+            json={"fallow": True},
         )
 
         result = client.get(
@@ -383,7 +427,20 @@ class TestSeasonRoutes:
 
         assert metrics["total_area_ha"] == 35.0
         assert metrics["farmed_area_ha"] == 15.0
-        assert metrics["crop_split"] == [{"crop": "WHEAT", "area_ha": 15.0, "percent": 100.0}]
+        assert metrics["crop_split"] == [
+            {
+                "crop": None,
+                "fallow": True,
+                "area_ha": 20.0,
+                "percent": pytest.approx(20 / 35 * 100),
+            },
+            {
+                "crop": "WHEAT",
+                "fallow": False,
+                "area_ha": 15.0,
+                "percent": pytest.approx(15 / 35 * 100),
+            },
+        ]
 
         farmland_repository = FarmlandRepository(db)
         crop_repository = CropRepository(db)
@@ -509,6 +566,50 @@ class TestSeasonRoutes:
         cards = season_farmland_repository.get_all_for_season(planned_season.id)
         assert {card.farmland.number for card in cards} == {main.number}
 
+    def test_create_planned_season_skips_marked_land(
+        self, client, session, farms, active_season, base_game_farmlands, farmland_repository
+    ):
+        """
+        Test that creating the planned season doesn't create a card for a farmland marked as something other than a field.
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param active_season: (Season) active season fixture.
+        :param base_game_farmlands: (list[Farmland]) base game farmlands fixture.
+        :param farmland_repository: (FarmlandRepository) farmland repository fixture.
+        """
+        farmland_repository.update(base_game_farmlands[1], type=FarmlandType.MEADOW)
+
+        result = client.post(self.season_url(farm_id=farms[0].id))
+        board = client.get(self.season_url(farm_id=farms[0].id, number=result.json()["number"]))
+        card_numbers = {card["farmland_number"] for card in board.json()["cards"]}
+
+        assert base_game_farmlands[1].number not in card_numbers
+
+    def test_start_season_skips_marked_land(
+        self, client, session, farms, active_season, base_game_farmlands, farmland_repository
+    ):
+        """
+        Test that starting a season doesn't create a card for a farmland marked as something other than a field.
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param active_season: (Season) active season fixture.
+        :param base_game_farmlands: (list[Farmland]) base game farmlands fixture.
+        :param farmland_repository: (FarmlandRepository) farmland repository fixture.
+        """
+        farmland_repository.update(base_game_farmlands[1], type=FarmlandType.MEADOW)
+
+        create_result = client.post(self.season_url(farm_id=farms[0].id))
+        planned_number = create_result.json()["number"]
+
+        client.post(self.season_url(farm_id=farms[0].id, number=planned_number, suffix="/start"))
+
+        board = client.get(self.season_url(farm_id=farms[0].id, number=planned_number))
+        card_numbers = {card["farmland_number"] for card in board.json()["cards"]}
+
+        assert base_game_farmlands[1].number not in card_numbers
+
     async def test_season_metrics_use_the_combined_field_size(
         self, client, session, farms, active_season, base_game_farmlands, farm_crops
     ):
@@ -539,5 +640,5 @@ class TestSeasonRoutes:
         assert metrics["total_area_ha"] == pytest.approx(35.0)
         assert metrics["farmed_area_ha"] == pytest.approx(35.0)
         assert metrics["crop_split"] == [
-            {"crop": "WHEAT", "area_ha": pytest.approx(35.0), "percent": 100.0}
+            {"crop": "WHEAT", "fallow": False, "area_ha": pytest.approx(35.0), "percent": 100.0}
         ]

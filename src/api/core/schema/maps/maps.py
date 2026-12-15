@@ -5,8 +5,9 @@ Module containing pydantic models for maps, as returned by the farmhand-data-api
 from datetime import date, datetime
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, computed_field
 
+from src.api.constants import FarmlandType
 from src.api.core.schema.precision_farming import SoilTypeValues
 
 SQM_PER_HA = 10000
@@ -26,7 +27,19 @@ class MapFarmlandModel(BaseModel):
     size_ha: float | None = None
     coordinates: list | None = None
     soil_types: SoilTypeValues | None = None
-    area_types: dict[str, float] | None = None
+    area_types: dict[str, float] | None = Field(default=None, exclude=True)
+
+    @computed_field
+    @property
+    def type(self) -> FarmlandType:
+        """
+        Return the farmland's starting type: a field when it's a starting
+        farmland, or at least 95% farmland.
+        """
+        farmland_threshold = 95
+        farmland_percent = (self.area_types or {}).get("farmland", 0)
+        is_field = self.starting or farmland_percent >= farmland_threshold
+        return FarmlandType.FIELD if is_field else FarmlandType.OTHER
 
 
 class MapSeedRateModel(BaseModel):

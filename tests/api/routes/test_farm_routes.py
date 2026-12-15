@@ -196,7 +196,6 @@ class TestFarmRoutes:
             assert float(farmland.size_ha) == expected["size_ha"]
             assert farmland.coordinates == expected["coordinates"]
             assert farmland.soil_types == expected["soil_types"]
-            assert farmland.area_types == expected["area_types"]
             # a base game farm creates a base_game_state subrow for every farmland.
             assert farmland.base_game_state is not None
             assert farmland.precision_state is None
@@ -444,8 +443,8 @@ class TestFarmRoutes:
         assert metrics["owned_farmland_count"] == len(owned)
         assert metrics["total_farmland_count"] == len(base_game_farmlands)
         assert metrics["owned_area_ha"] == sum(float(farmland.size_ha) for farmland in owned)
-        assert metrics["farmable_farmland_count"] == sum(
-            1 for farmland in base_game_farmlands if farmland.is_farmable
+        assert metrics["field_farmland_count"] == sum(
+            1 for farmland in base_game_farmlands if farmland.is_field
         )
         assert metrics["active_season_number"] == active_season.number
 
@@ -468,8 +467,8 @@ class TestFarmRoutes:
     ):
         """
         Test a farm's crop history across two seasons: entries are ordered by
-        season then farmland number, with mixed crops, and a card without a
-        crop (season 1, farmland 2) excluded.
+        season then farmland number, a fallow card (season 2, farmland 2) is
+        included, and an empty card (season 1, farmland 2) is excluded.
         """
         farm_id = farms[0].id
 
@@ -486,7 +485,7 @@ class TestFarmRoutes:
         )
         client.put(
             f"{self.url}/{farm_id}/seasons/{season_2_number}/farmlands/2",
-            json={"crop": "MAIZE"},
+            json={"fallow": True},
         )
 
         result = client.get(f"{self.url}/{farm_id}/crop-history")
@@ -503,6 +502,7 @@ class TestFarmRoutes:
                 "farmland_number": 1,
                 "farmland_name": None,
                 "crop": "WHEAT",
+                "fallow": False,
                 "area_ha": 15.0,
             },
             {
@@ -510,13 +510,15 @@ class TestFarmRoutes:
                 "farmland_number": 1,
                 "farmland_name": None,
                 "crop": "BARLEY",
+                "fallow": False,
                 "area_ha": 15.0,
             },
             {
                 "season_number": 2,
                 "farmland_number": 2,
                 "farmland_name": None,
-                "crop": "MAIZE",
+                "crop": None,
+                "fallow": True,
                 "area_ha": 20.0,
             },
         ]

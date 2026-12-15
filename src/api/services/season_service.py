@@ -85,7 +85,7 @@ class SeasonService:
             farm_id=farm.id, number=next_number, status=SeasonStatus.PLANNED
         )
 
-        owned_farmlands = self._owned_non_member_farmlands(farm.id)
+        owned_farmlands = self._owned_top_level_farmlands(farm.id)
         self._create_missing_cards(season, owned_farmlands)
         self.season_repository.save()
 
@@ -109,7 +109,7 @@ class SeasonService:
 
         self.season_repository.update(season, status=SeasonStatus.ACTIVE, started_at=datetime.now())
 
-        owned_farmlands = self._owned_non_member_farmlands(farm.id)
+        owned_farmlands = self._owned_top_level_farmlands(farm.id)
         self._create_missing_cards(season, owned_farmlands)
         self.season_repository.save()
 
@@ -119,6 +119,9 @@ class SeasonService:
         its planned season if one exists, unless a card already exists there.
         :param farmland: (Farmland) the farmland to add cards for.
         """
+        if not farmland.is_field:
+            return
+
         for season in self._active_and_planned_seasons(farmland.farm_id):
             self._create_missing_cards(season, [farmland])
 
@@ -206,10 +209,15 @@ class SeasonService:
         if "crop" in update_data:
             crop_type = update_data.pop("crop")
             update_data["crop_id"] = self._resolve_crop_id(season.farm_id, crop_type)
+            if update_data["crop_id"] is not None:
+                update_data["fallow"] = False
 
         if "cover_crop" in update_data:
             cover_crop_type = update_data.pop("cover_crop")
             update_data["cover_crop_id"] = self._resolve_crop_id(season.farm_id, cover_crop_type)
+
+        if update_data.get("fallow"):
+            update_data["crop_id"] = None
 
         if update_data:
             self.season_farmland_repository.update(card, **update_data)
@@ -236,6 +244,7 @@ class SeasonService:
                     farmland_number=row.farmland_number,
                     farmland_name=row.farmland_name,
                     crop=row.crop,
+                    fallow=row.fallow,
                     area_ha=float(row.field_size_ha or 0),
                 )
                 for row in rows
@@ -253,8 +262,15 @@ class SeasonService:
         total_area_ha = sum(card.farmland.field_size_ha for card in cards)
         cropped_cards = [card for card in cards if card.crop is not None]
         farmed_area_ha = sum(card.farmland.field_size_ha for card in cards if card.crop)
+        fallow_area_ha = sum(card.farmland.field_size_ha for card in cards if card.fallow)
 
-        crop_split = self._build_crop_split(cropped_cards, farmed_area_ha)
+        planned_area_ha = farmed_area_ha + fallow_area_ha
+
+        crop_split = self._build_crop_split(cropped_cards, planned_area_ha)
+        if fallow_area_ha:
+            crop_split.append(self._build_fallow_entry(fallow_area_ha, planned_area_ha))
+        crop_split.sort(key=lambda entry: entry.area_ha, reverse=True)
+
         estimates = await self._build_estimate_totals(cropped_cards)
 
         return SeasonMetricsResponse(
@@ -300,15 +316,19 @@ class SeasonService:
 
         return crop.id
 
-    def _owned_non_member_farmlands(self, farm_id: UUID) -> list[Farmland]:
+    def _owned_top_level_farmlands(self, farm_id: UUID) -> list[Farmland]:
         """
-        Get a farm's owned farmlands, excluding members of a combined field
+        Get a farm's owned fields, excluding members of a combined field
         (only their main farmland should get a card).
         :param farm_id: the id of the farm.
-        :return: a list of owned, non-member farmlands.
+        :return: a list of owned, top-level fields.
         """
         owned_farmlands = self.farmland_repository.get_all_for_farm(farm_id, owned=True)
-        return [farmland for farmland in owned_farmlands if farmland.combined_into_id is None]
+        return [
+            farmland
+            for farmland in owned_farmlands
+            if farmland.is_field and farmland.combined_into_id is None
+        ]
 
     def _active_and_planned_seasons(self, farm_id: UUID) -> list[Season]:
         """
@@ -393,7 +413,7 @@ class SeasonService:
             farmland_number=card.farmland.number,
             farmland_name=card.farmland.name,
             size_ha=card.farmland.field_size_ha,
-            is_farmable=card.farmland.is_farmable,
+            type=card.farmland.type,
             crop=card.crop.fruit_type if card.crop else None,
             cover_crop=card.cover_crop.fruit_type if card.cover_crop else None,
             limed=card.limed,
@@ -401,20 +421,21 @@ class SeasonService:
             manure=card.manure,
             plowed=card.plowed,
             needs_plowing=card.needs_plowing,
+            fallow=card.fallow,
             notes=card.notes,
             harvested_at=card.harvested_at,
         )
 
     @staticmethod
     def _build_crop_split(
-        cropped_cards: list[SeasonFarmland], farmed_area_ha: float
+        cropped_cards: list[SeasonFarmland], planned_area_ha: float
     ) -> list[CropSplitEntry]:
         """
-        Build the crop split: area and percentage share of the farmed area
-        taken up by each crop, sorted by area descending.
-        :param cropped_cards: the cards that have a crop assigned.
-        :param farmed_area_ha: the total farmed area, used as the percentage base.
-        :return: a list of crop split entries.
+        Build a split entry per crop, with its area and share of the season's planned area.
+
+        :param cropped_cards: (list[SeasonFarmland]) cards that have a crop
+        :param planned_area_ha: (float) planted plus fallow area, the percentage base
+        :return: (list[CropSplitEntry]) one entry per crop
         """
         area_by_crop: dict[str, float] = {}
         for card in cropped_cards:
@@ -422,16 +443,29 @@ class SeasonService:
                 area_by_crop.get(card.crop.fruit_type, 0.0) + card.farmland.field_size_ha
             )
 
-        entries = [
+        return [
             CropSplitEntry(
                 crop=crop_type,
                 area_ha=area_ha,
-                percent=(area_ha / farmed_area_ha * 100) if farmed_area_ha else 0.0,
+                percent=(area_ha / planned_area_ha * 100) if planned_area_ha else 0.0,
             )
             for crop_type, area_ha in area_by_crop.items()
         ]
 
-        return sorted(entries, key=lambda entry: entry.area_ha, reverse=True)
+    @staticmethod
+    def _build_fallow_entry(fallow_area_ha: float, planned_area_ha: float) -> CropSplitEntry:
+        """
+        Build the split entry for the season's fallow land.
+
+        :param fallow_area_ha: (float) area of the season's fallow cards
+        :param planned_area_ha: (float) planted plus fallow area, the percentage base
+        :return: (CropSplitEntry) the fallow entry
+        """
+        return CropSplitEntry(
+            fallow=True,
+            area_ha=fallow_area_ha,
+            percent=fallow_area_ha / planned_area_ha * 100,
+        )
 
     async def _build_estimate_totals(
         self, cropped_cards: list[SeasonFarmland]

@@ -46,6 +46,7 @@ class SeasonFarmland(SqlAlchemyBase):
     manure: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     plowed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     needs_plowing: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    fallow: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     harvested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -71,6 +72,7 @@ class SeasonFarmland(SqlAlchemyBase):
                 self.manure,
                 self.plowed,
                 self.needs_plowing,
+                self.fallow,
                 self.notes,
                 self.harvested_at,
             )

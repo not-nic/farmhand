@@ -5,9 +5,9 @@ Python module containing Season / SeasonFarmland Request / Response Pydantic Mod
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
-from src.api.constants import SeasonStatus
+from src.api.constants import FarmlandType, SeasonStatus
 
 
 class SeasonResponse(BaseModel):
@@ -45,7 +45,7 @@ class SeasonFarmlandCardResponse(BaseModel):
     farmland_number: int
     farmland_name: str | None = None
     size_ha: float
-    is_farmable: bool
+    type: FarmlandType
     crop: str | None = None
     cover_crop: str | None = None
     limed: bool
@@ -53,6 +53,7 @@ class SeasonFarmlandCardResponse(BaseModel):
     manure: bool
     plowed: bool
     needs_plowing: bool
+    fallow: bool
     notes: str | None = None
     harvested_at: datetime | None = None
 
@@ -67,8 +68,8 @@ class SeasonBoardResponse(SeasonResponse):
 
 class SeasonFarmlandUpdate(BaseModel):
     """
-    Request model for updating a season farmland 'card'. crop is a fruit
-    type string, resolved within the season's farm, where 'null' clears it.
+    Request model for a partial update to a season card. Crops are fruit
+    types within the farm, and null clears one.
     """
 
     crop: str | None = None
@@ -78,8 +79,20 @@ class SeasonFarmlandUpdate(BaseModel):
     manure: bool | None = None
     plowed: bool | None = None
     needs_plowing: bool | None = None
+    fallow: bool | None = None
     notes: str | None = None
     harvested_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def check_fallow_without_crop(self) -> SeasonFarmlandUpdate:
+        """
+        Reject an update that sets both fallow and a main crop.
+
+        :return: (SeasonFarmlandUpdate) the validated update
+        """
+        if self.fallow and self.crop is not None:
+            raise ValueError("A farmland can't be fallow and have a crop at the same time.")
+        return self
 
 
 class FarmlandHistoryEntry(BaseModel):
@@ -91,6 +104,7 @@ class FarmlandHistoryEntry(BaseModel):
     season_status: SeasonStatus
     crop: str | None = None
     cover_crop: str | None = None
+    fallow: bool
     harvested_at: datetime | None = None
 
 
@@ -112,7 +126,8 @@ class CropHistoryEntry(BaseModel):
     season_number: int
     farmland_number: int
     farmland_name: str | None = None
-    crop: str
+    crop: str | None = None
+    fallow: bool
     area_ha: float
 
 
@@ -127,11 +142,12 @@ class CropHistoryResponse(BaseModel):
 
 class CropSplitEntry(BaseModel):
     """
-    One entry of a season's crop split: the area and share of the season's
-    farmed area taken up by a single crop.
+    One slice of a season's crop split: a crop, or the fallow land, with its
+    share of the planned (planted or fallow) area.
     """
 
-    crop: str
+    crop: str | None = None
+    fallow: bool = False
     area_ha: float
     percent: float
 
