@@ -2,7 +2,7 @@
 Collection of Enums used within the Farmhand service.
 """
 
-from enum import Enum, StrEnum
+from enum import StrEnum
 
 
 class AuthTypes(StrEnum):
@@ -70,19 +70,6 @@ class FertilizerStates(StrEnum):
     ONE_HUNDRED_PERCENT = "full"
 
 
-class WeedStates(StrEnum):
-    """
-    Weed states used in both fields, as each weed type
-    has a different impact on yield.
-    """
-
-    NO_WEEDS = "none"
-    SMALL_WEEDS = "small"
-    MEDIUM_WEEDS = "medium"
-    LARGE_WEEDS = "large"
-    SPRAYED_WEEDS = "sprayed"
-
-
 class FarmlandType(StrEnum):
     """
     How a farmland is used. Only fields are included in the season plan.
@@ -128,44 +115,6 @@ class Difficulty(StrEnum):
         }[self]
 
 
-class FSData(Enum):
-    """
-    An assortment of static values taken from farming simulator to make
-    calculations i.e. seed price, fertiliser price etc.
-    All values should be * 1000 to get their value per 1000l.
-    """
-
-    # Base Costs
-    BASE_SEED_PRICE = 1.26
-    BASE_SOLID_FERTILIZER_PRICE = 1.92
-    BASE_LIQUID_FERTILIZER_PRICE = 1.60
-
-    # Farming Simulator Percentage increases to yield
-    LIMED = 15
-    PLOWED = 15
-    WEEDS = 20
-    MULCHED = 2.5
-    ROLLED = 2.5
-
-    # pH levels for each soil type
-    LOAM_PH_LEVELS = [(6.750, 15), (6.500, 10), (6.250, 5)]
-    SANDY_LOAM_PH_LEVELS = [(6.500, 15), (6.250, 10), (6.000, 5)]
-    SILTY_CLAY_PH_LEVELS = [(7.000, 15), (6.750, 10), (6.500, 5)]
-    LOAMY_SAND_PH_LEVELS = [(6.000, 15), (5.750, 10), (5.500, 5)]
-
-    # Fertiliser, Lime and Herbicide rates in litres per second
-    SOLID_FERTILIZER_RATE = 0.0060
-    LIQUID_FERTILIZER_RATE = 0.0081
-    MANURE_RATE = 0.4000
-    LIQUID_MANURE_RATE = 0.4000
-    DIGESTATE_RATE = 0.4000
-    LIME_RATE = 0.0900
-    HERBICIDE_RATE = 0.0081
-
-    # Precision Farming Solid Fertilizer Density
-    SOLID_FERTILIZER_DENSITY = 0.8
-
-
 class FertilizerTypes(StrEnum):
     """
     Types of Fertiliser in Farming Simulator
@@ -178,23 +127,35 @@ class FertilizerTypes(StrEnum):
     DIGESTATE = "digestate"
 
 
+class FieldEventKind(StrEnum):
+    """
+    Kinds of recorded field event against a farmland's season: a toggled flag
+    (plowed, sown, rolled, limed, sprayed, weeded), or a nitrogen plan
+    layer marked applied.
+    """
+
+    PLOWED = "plowed"
+    SOWN = "sown"
+    ROLLED = "rolled"
+    LIMED = "limed"
+    SPRAYED = "sprayed"
+    WEEDED = "weeded"
+    NITROGEN_APPLIED = "nitrogen_applied"
+
+
+class CropStatus(StrEnum):
+    """
+    Status of a farmland's crop this season: growing, ready to harvest, or harvested.
+    """
+
+    GROWING = "growing"
+    READY = "ready"
+    HARVESTED = "harvested"
+
+
 class DefaultCoverCrops(StrEnum):
     """
     Fruit types marked as cover crops when a farm's crops are copied from its map.
     """
 
     OILSEED_RADISH = "OILSEEDRADISH"
-
-
-class FertilizerEffect(Enum):
-    """
-    Fertiliser states for a base game field which map to percentage
-    of yield improvement:
-        NOT_FERTILIZED - 0% yield improvement
-        HALF_FERTILIZED - 22.5% yield improvement
-        FULLY_FERTILIZED - 45% yield improvement
-    """
-
-    NOT_FERTILIZED = 0
-    HALF_FERTILIZED = 22.5
-    FULLY_FERTILIZED = 45

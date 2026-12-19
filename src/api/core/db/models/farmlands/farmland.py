@@ -7,16 +7,11 @@ from sqlalchemy import JSON, UUID, Boolean, DateTime, Enum, ForeignKey, Integer,
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.schema import UniqueConstraint
 
-from src.api.constants import FarmlandType, WeedStates
+from src.api.constants import FarmlandType
 from src.api.core.db.models._model_base import SqlAlchemyBase
 
 if TYPE_CHECKING:
-    from src.api.core.db.models import (
-        BaseGameFarmlandState,
-        Farm,
-        PrecisionFarmlandState,
-        SeasonFarmland,
-    )
+    from src.api.core.db.models import BaseGameFarmlandState, Farm, SeasonFarmland
 
 
 class Farmland(SqlAlchemyBase):
@@ -36,11 +31,8 @@ class Farmland(SqlAlchemyBase):
         coordinates: polygon data, in map metres.
         soil_types: percentage of the farmland covered by each soil type.
         type: how the farmland is marked, e.g. a field, yard or meadow.
-        plowed: boolean if the farmland is plowed.
-        rolled: boolean if the farmland is rolled.
-        mulched: boolean if the farmland is mulched.
-        weeds: Value of the type of weeds in the farmland:
-            (0 - None, 1 - Small, 2 - Medium, 3 - Large, 4 - Sprayed)
+        organic: whether the farmland is marked as organic, limiting its
+            nitrogen plan to organic sources.
         created_at: Timestamp of when the farmland was created.
         combined_into_id: the id of the main farmland this farmland is a member of, if any.
 
@@ -70,14 +62,7 @@ class Farmland(SqlAlchemyBase):
     type: Mapped[FarmlandType] = mapped_column(
         Enum(FarmlandType, native_enum=False), nullable=False, default=FarmlandType.FIELD
     )
-
-    plowed: Mapped[bool] = mapped_column(Boolean, nullable=True, default=True)
-    rolled: Mapped[bool] = mapped_column(Boolean, nullable=True, default=True)
-    mulched: Mapped[bool] = mapped_column(Boolean, nullable=True, default=True)
-
-    weeds: Mapped[WeedStates] = mapped_column(
-        Enum(WeedStates, native_enum=False), nullable=True, default=WeedStates.NO_WEEDS
-    )
+    organic: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, nullable=False)
 
@@ -98,13 +83,6 @@ class Farmland(SqlAlchemyBase):
 
     base_game_state: Mapped[BaseGameFarmlandState] = relationship(
         "BaseGameFarmlandState",
-        back_populates="farmland",
-        uselist=False,
-        cascade="all, delete-orphan",
-    )
-
-    precision_state: Mapped[PrecisionFarmlandState] = relationship(
-        "PrecisionFarmlandState",
         back_populates="farmland",
         uselist=False,
         cascade="all, delete-orphan",

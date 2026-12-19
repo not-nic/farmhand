@@ -7,7 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from src.api.constants import FarmlandType, SeasonStatus
+from src.api.constants import CropStatus, FarmlandType, SeasonStatus
 
 
 class SeasonResponse(BaseModel):
@@ -48,13 +48,9 @@ class SeasonFarmlandCardResponse(BaseModel):
     type: FarmlandType
     crop: str | None = None
     cover_crop: str | None = None
-    limed: bool
-    slurry: bool
-    manure: bool
-    plowed: bool
-    needs_plowing: bool
     fallow: bool
     notes: str | None = None
+    crop_status: CropStatus
     harvested_at: datetime | None = None
 
 
@@ -74,13 +70,9 @@ class SeasonFarmlandUpdate(BaseModel):
 
     crop: str | None = None
     cover_crop: str | None = None
-    limed: bool | None = None
-    slurry: bool | None = None
-    manure: bool | None = None
-    plowed: bool | None = None
-    needs_plowing: bool | None = None
     fallow: bool | None = None
     notes: str | None = None
+    crop_status: CropStatus | None = None
     harvested_at: datetime | None = None
 
     @model_validator(mode="after")

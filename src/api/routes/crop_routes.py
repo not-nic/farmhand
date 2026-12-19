@@ -24,7 +24,7 @@ from src.api.core.repositories import FarmlandRepository
 from src.api.core.schema.crops import CropCreateRequest, CropResponse, CropsResponse, CropUpdate
 from src.api.core.schema.farmlands.metrics import MetricsResponseModel
 from src.api.services.crop_service import CropService
-from src.api.services.metrics import MetricService
+from src.api.services.planning import EstimateService
 
 router = APIRouter(prefix="/farms/{id}/crops", tags=["Crops"])
 
@@ -150,5 +150,5 @@ async def get_crop_estimates(
     if not farmland:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Farmland not found.")
 
-    metric_service = MetricService(db)
-    return await metric_service.build_estimates(farmland, crop)
+    estimate_service = EstimateService.from_db(db)
+    return estimate_service.build_estimates(farmland, crop)

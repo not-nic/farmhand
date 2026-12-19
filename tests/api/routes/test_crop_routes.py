@@ -2,12 +2,19 @@
 Unit Tests for a Farm's Crop API Routes.
 """
 
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
 from fastapi import status
 
-from src.api.core.repositories import FarmRepository, SeasonFarmlandRepository
+from src.api.constants import CropOrigin
+from src.api.core.repositories import (
+    CropRepository,
+    FarmlandRepository,
+    FarmRepository,
+    SeasonFarmlandRepository,
+)
 from src.config import settings
 from tests.conftest import UNIT_TESTING_USER
 
@@ -537,6 +544,94 @@ class TestFarmCropRoutes:
         assert result.status_code == status.HTTP_200_OK
         assert result.json()["estimated_yield"]["potential_yield"] > 0
         assert result.json()["estimated_fertilizer_usage"]["fertilizer_costs"] >= 0
+
+    def test_get_crop_estimates_yield_drops_when_plow_is_outstanding_and_recovers_once_plowed(
+        self, client, session, farms, active_season, base_game_farmlands, farm_crops
+    ):
+        """
+        Test that the estimated yield for a farmland drops by the plow
+        bonus when the active season's card has the plow flag outstanding
+        (the previous season's crop was a root crop, with no plowed event
+        recorded yet), and recovers once a plowed event is recorded.
+        """
+        wheat_id = _crop_id(farm_crops, "WHEAT")
+        card_url = (
+            f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons/{active_season.number}/farmlands/1"
+        )
+        client.put(card_url, json={"crop": "WHEAT"})
+
+        created = client.post(f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons")
+        next_number = created.json()["number"]
+        start_result = client.post(
+            f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons/{next_number}/start"
+        )
+        assert start_result.status_code == status.HTTP_204_NO_CONTENT
+        client.put(
+            f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons/{next_number}/farmlands/1",
+            json={"crop": "WHEAT"},
+        )
+
+        estimates_url = self.crop_url(farms[0].id, wheat_id, "/estimates")
+        with_plow_outstanding = client.get(estimates_url, params={"farmland_number": 1}).json()[
+            "estimated_yield"
+        ]["potential_yield"]
+
+        events_url = (
+            f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons/{next_number}/farmlands/1/events"
+        )
+        plowed_result = client.post(events_url, json={"kind": "plowed"})
+        assert plowed_result.status_code == status.HTTP_201_CREATED
+
+        after_plowing = client.get(estimates_url, params={"farmland_number": 1}).json()[
+            "estimated_yield"
+        ]["potential_yield"]
+
+        assert with_plow_outstanding < after_plowing
+
+    def test_get_crop_estimates_target_nitrogen_for_a_mixed_soil_farmland(
+        self, client, session, db, farms
+    ):
+        """
+        Test that a Precision Farming farmland's target nitrogen average
+        and range match a hand calculation for a #189-style soil split
+        (15.11% sandy_loam, 69.23% loam, 15.67% silty_clay) and wheat
+        targets of 180/200/160 kg/ha: every zone is above the 5% minor
+        zone threshold, so the range spans all three targets, and the
+        average is the soil-weighted mean (~190.7, rounds to 191).
+        """
+        crop_repository = CropRepository(db)
+        farmland_repository = FarmlandRepository(db)
+
+        crop = crop_repository.create(
+            farm_id=farms[1].id,
+            fruit_type="WHEAT",
+            name="Wheat",
+            origin=CropOrigin.MAP,
+            yield_per_ha=8900.0,
+            seed_liters_per_ha=500.0,
+            root_crop=True,
+            needs_rolling=False,
+            planted_in=["September"],
+            harvested_in=["July"],
+            nitrogen_targets={"sandy_loam": 180.0, "loam": 200.0, "silty_clay": 160.0},
+        )
+        farmland = farmland_repository.create(
+            farm_id=farms[1].id,
+            number=189,
+            size_ha=Decimal("23.22"),
+            owned=True,
+            soil_types={"sandy_loam": 15.11, "loam": 69.23, "silty_clay": 15.67},
+        )
+
+        result = client.get(
+            self.crop_url(farms[1].id, crop.id, "/estimates"),
+            params={"farmland_number": farmland.number},
+        )
+
+        assert result.status_code == status.HTTP_200_OK
+        target_nitrogen = result.json()["target_nitrogen"]
+        assert target_nitrogen["average_kg_ha"] == pytest.approx(190.73, abs=0.1)
+        assert target_nitrogen["range"] == {"min": 160.0, "max": 200.0}
 
     def test_get_crop_estimates_for_a_farmland_that_does_not_exist_returns_404(
         self, client, session, farms, farm_crops

@@ -1,0 +1,563 @@
+"""
+Unit Tests for the Seasons Planning API Routes.
+"""
+
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi import status
+
+from src.config import settings
+
+
+@pytest.mark.usefixtures("client", "session")
+class TestPlanningRoutes:
+    @staticmethod
+    def plan_url(farm_id: UUID, number: int) -> str:
+        """
+        Build a season's plan url.
+        """
+        return f"{settings.API_V1_STR}/farms/{farm_id}/seasons/{number}/plan"
+
+    @staticmethod
+    def farmland_plan_url(farm_id: UUID, number: int, farmland_number: int) -> str:
+        """
+        Build a farmland's plan url for a season.
+        """
+        return (
+            f"{settings.API_V1_STR}/farms/{farm_id}/seasons/{number}"
+            f"/farmlands/{farmland_number}/plan"
+        )
+
+    @staticmethod
+    def events_url(farm_id: UUID, number: int, farmland_number: int, suffix: str = "") -> str:
+        """
+        Build a farmland's season events url.
+        """
+        return (
+            f"{settings.API_V1_STR}/farms/{farm_id}/seasons/{number}"
+            f"/farmlands/{farmland_number}/events{suffix}"
+        )
+
+    @staticmethod
+    def nitrogen_url(farm_id: UUID, number: int, farmland_number: int) -> str:
+        """
+        Build a farmland's season nitrogen plan url.
+        """
+        return (
+            f"{settings.API_V1_STR}/farms/{farm_id}/seasons/{number}"
+            f"/farmlands/{farmland_number}/nitrogen"
+        )
+
+    @staticmethod
+    def season_farmland_url(farm_id: UUID, number: int, farmland_number: int) -> str:
+        """
+        Build a season farmland's url, for setting its crop via the season routes.
+        """
+        return f"{settings.API_V1_STR}/farms/{farm_id}/seasons/{number}/farmlands/{farmland_number}"
+
+    def test_get_season_plan_returns_a_row_per_owned_farmland(
+        self, client, session, farms, active_season, base_game_farmlands
+    ) -> None:
+        """
+        Test that a season's plan has one row for each owned farmland, skipping the unowned one.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param active_season: (Season) active season fixture.
+        :param base_game_farmlands: (list[Farmland]) base game farmlands fixture.
+        """
+        result = client.get(self.plan_url(farms[0].id, active_season.number))
+
+        assert result.status_code == status.HTTP_200_OK
+        assert {row["farmland_number"] for row in result.json()["rows"]} == {1, 2}
+
+    def test_row_has_no_flags_with_no_crop(
+        self, client, session, farms, active_season, base_game_farmlands
+    ) -> None:
+        """
+        Test that a farmland's row has no flags when it has no crop assigned.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param active_season: (Season) active season fixture.
+        :param base_game_farmlands: (list[Farmland]) base game farmlands fixture.
+        """
+        plan = client.get(self.plan_url(farms[0].id, active_season.number))
+        row = next(row for row in plan.json()["rows"] if row["farmland_number"] == 1)
+
+        assert row["flags"] == []
+
+    def test_plow_flag_required_after_a_root_crop_then_done_then_required_again(
+        self, client, session, farms, active_season, base_game_farmlands, farm_crops
+    ) -> None:
+        """
+        Test that the plow flag goes required, done, then required again when its event is deleted.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param active_season: (Season) active season fixture.
+        :param base_game_farmlands: (list[Farmland]) base game farmlands fixture.
+        :param farm_crops: (list[Crop]) the farm's crops, including root-crop Wheat.
+        """
+        client.put(
+            self.season_farmland_url(farms[0].id, active_season.number, 1), json={"crop": "WHEAT"}
+        )
+
+        created = client.post(f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons")
+        next_number = created.json()["number"]
+        client.put(self.season_farmland_url(farms[0].id, next_number, 1), json={"crop": "WHEAT"})
+
+        plan = client.get(self.plan_url(farms[0].id, next_number))
+        row = next(row for row in plan.json()["rows"] if row["farmland_number"] == 1)
+        plow_flag = next(flag for flag in row["flags"] if flag["kind"] == "plow")
+        assert plow_flag["state"] == "required"
+
+        created_event = client.post(
+            self.events_url(farms[0].id, next_number, 1), json={"kind": "plowed"}
+        )
+        assert created_event.status_code == status.HTTP_201_CREATED
+        plow_flag = next(flag for flag in created_event.json()["flags"] if flag["kind"] == "plow")
+        assert plow_flag["state"] == "done"
+
+        deleted_event = client.delete(
+            self.events_url(farms[0].id, next_number, 1, f"/{plow_flag['event_id']}")
+        )
+        assert deleted_event.status_code == status.HTTP_200_OK
+        plow_flag = next(flag for flag in deleted_event.json()["flags"] if flag["kind"] == "plow")
+        assert plow_flag["state"] == "required"
+
+    def test_sow_and_roll_flags_required_for_a_crop_that_needs_rolling(
+        self, client, session, farms, active_season, base_game_farmlands, farm_crops
+    ) -> None:
+        """
+        Test that both the sow and roll flags are required once a crop that needs rolling (Canola) is assigned.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param active_season: (Season) active season fixture.
+        :param base_game_farmlands: (list[Farmland]) base game farmlands fixture.
+        :param farm_crops: (list[Crop]) the farm's crops, including Canola.
+        """
+        client.put(
+            self.season_farmland_url(farms[0].id, active_season.number, 1), json={"crop": "CANOLA"}
+        )
+
+        plan = client.get(self.plan_url(farms[0].id, active_season.number))
+        row = next(row for row in plan.json()["rows"] if row["farmland_number"] == 1)
+        flags = {flag["kind"]: flag["state"] for flag in row["flags"]}
+
+        assert flags["sow"] == "required"
+        assert flags["roll"] == "required"
+
+    def test_spray_flag_not_required_after_plowing(
+        self, client, session, farms, active_season, base_game_farmlands, farm_crops
+    ) -> None:
+        """
+        Test that the spray flag isn't required when the farmland has been plowed.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param active_season: (Season) active season fixture.
+        :param base_game_farmlands: (list[Farmland]) base game farmlands fixture.
+        :param farm_crops: (list[Crop]) the farm's crops.
+        """
+        client.put(
+            self.season_farmland_url(farms[0].id, active_season.number, 2), json={"crop": "WHEAT"}
+        )
+
+        result = client.post(
+            self.events_url(farms[0].id, active_season.number, 2), json={"kind": "plowed"}
+        )
+        spray_flag = next(flag for flag in result.json()["flags"] if flag["kind"] == "spray")
+
+        assert spray_flag["state"] == "not_required"
+
+    def test_organic_farmland_shows_a_weed_flag_instead_of_spray(
+        self,
+        client,
+        session,
+        farms,
+        precision_farming_season,
+        precision_farming_wheat,
+        organic_farmland,
+    ) -> None:
+        """
+        Test that an organic farmland shows a weed flag instead of a spray flag once a crop is assigned.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param precision_farming_season: (Season) active precision farming season fixture.
+        :param precision_farming_wheat: (Crop) Wheat with nitrogen targets fixture.
+        :param organic_farmland: (Farmland) a precision farming farmland marked organic.
+        """
+        client.put(
+            self.season_farmland_url(
+                farms[1].id, precision_farming_season.number, organic_farmland.number
+            ),
+            json={"crop": "WHEAT"},
+        )
+
+        plan = client.get(self.plan_url(farms[1].id, precision_farming_season.number))
+        row = next(
+            row for row in plan.json()["rows"] if row["farmland_number"] == organic_farmland.number
+        )
+        flag_kinds = {flag["kind"] for flag in row["flags"]}
+
+        assert "weed" in flag_kinds
+        assert "spray" not in flag_kinds
+
+    def test_rotation_labels_each_season_by_its_number(
+        self,
+        client,
+        session,
+        farms,
+        precision_farming_season,
+        precision_farming_wheat,
+        planned_seasons,
+    ) -> None:
+        """
+        Test that the rotation labels earlier seasons by number and the current one 'This season'.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param precision_farming_season: (Season) active precision farming season fixture.
+        :param precision_farming_wheat: (Crop) Wheat with nitrogen targets fixture.
+        :param planned_seasons: (list[Season]) planned seasons 2, 3 and 4 fixture.
+        """
+        farmland_plan = client.get(self.farmland_plan_url(farms[1].id, 3, 1)).json()
+
+        assert [
+            (entry["season_number"], entry["label"]) for entry in farmland_plan["rotation"]
+        ] == [
+            (1, "Season 1"),
+            (2, "Season 2"),
+            (3, "This season"),
+        ]
+
+    def test_lime_due_with_no_record(
+        self, client, session, farms, precision_farming_season, precision_farming_wheat
+    ) -> None:
+        """
+        Test that lime is due, with no due season, when a precision farming farmland has never been limed.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param precision_farming_season: (Season) active precision farming season fixture.
+        :param precision_farming_wheat: (Crop) Wheat with nitrogen targets fixture.
+        """
+        client.put(
+            self.season_farmland_url(farms[1].id, precision_farming_season.number, 1),
+            json={"crop": "WHEAT"},
+        )
+
+        farmland_plan = client.get(
+            self.farmland_plan_url(farms[1].id, precision_farming_season.number, 1)
+        ).json()
+        lime_flag = next(flag for flag in farmland_plan["flags"] if flag["kind"] == "lime")
+
+        assert farmland_plan["lime"]["status"] == "due"
+        assert lime_flag["state"] == "required"
+
+    def test_lime_flag_required_after_three_harvests_since_liming(
+        self,
+        client,
+        session,
+        farms,
+        precision_farming_season,
+        precision_farming_wheat,
+        planned_seasons,
+    ) -> None:
+        """
+        Test that the lime flag is required three harvests after liming.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param precision_farming_season: (Season) active precision farming season fixture.
+        :param precision_farming_wheat: (Crop) Wheat with nitrogen targets fixture.
+        :param planned_seasons: (list[Season]) planned seasons 2, 3 and 4 fixture.
+        """
+        for number in (1, 2, 3, 4):
+            client.put(self.season_farmland_url(farms[1].id, number, 1), json={"crop": "WHEAT"})
+        client.post(self.events_url(farms[1].id, 1, 1), json={"kind": "limed"})
+
+        def lime_flag(number: int) -> dict:
+            plan = client.get(self.farmland_plan_url(farms[1].id, number, 1)).json()
+            return next(flag for flag in plan["flags"] if flag["kind"] == "lime")
+
+        assert lime_flag(2)["state"] == "not_required"
+        assert lime_flag(3)["state"] == "not_required"
+        assert lime_flag(4)["state"] == "required"
+
+    def test_nitrogen_update_returns_organic_and_top_up_layers(
+        self, client, session, farms, precision_farming_season, precision_farming_wheat
+    ) -> None:
+        """
+        Test that a nitrogen plan update returns an organic layer and a top-up layer, in role order.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param precision_farming_season: (Season) active precision farming season fixture.
+        :param precision_farming_wheat: (Crop) Wheat with nitrogen targets fixture.
+        """
+        client.put(
+            self.season_farmland_url(farms[1].id, precision_farming_season.number, 1),
+            json={"crop": "WHEAT"},
+        )
+
+        result = client.put(
+            self.nitrogen_url(farms[1].id, precision_farming_season.number, 1),
+            json={
+                "layers": [
+                    {"role": "organic", "source": "manure"},
+                    {"role": "top_up", "source": "liquid_fertilizer"},
+                ]
+            },
+        )
+
+        assert result.status_code == status.HTTP_200_OK
+        assert [layer["role"] for layer in result.json()["layers"]] == ["organic", "top_up"]
+
+    def test_organic_farmland_rejects_a_fertiliser_top_up_layer(
+        self,
+        client,
+        session,
+        farms,
+        precision_farming_season,
+        precision_farming_wheat,
+        organic_farmland,
+    ) -> None:
+        """
+        Test that an organic farmland rejects a fertiliser layer with a 422.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param precision_farming_season: (Season) active precision farming season fixture.
+        :param precision_farming_wheat: (Crop) Wheat with nitrogen targets fixture.
+        :param organic_farmland: (Farmland) a precision farming farmland marked organic.
+        """
+        client.put(
+            self.season_farmland_url(
+                farms[1].id, precision_farming_season.number, organic_farmland.number
+            ),
+            json={"crop": "WHEAT"},
+        )
+
+        result = client.put(
+            self.nitrogen_url(
+                farms[1].id, precision_farming_season.number, organic_farmland.number
+            ),
+            json={
+                "layers": [
+                    {"role": "organic", "source": "slurry"},
+                    {"role": "top_up", "source": "liquid_fertilizer"},
+                ]
+            },
+        )
+
+        assert result.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+
+    def test_organic_farmland_accepts_organic_only_layers(
+        self,
+        client,
+        session,
+        farms,
+        precision_farming_season,
+        precision_farming_wheat,
+        organic_farmland,
+    ) -> None:
+        """
+        Test that an organic farmland's nitrogen plan update succeeds when every layer uses an organic source.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param precision_farming_season: (Season) active precision farming season fixture.
+        :param precision_farming_wheat: (Crop) Wheat with nitrogen targets fixture.
+        :param organic_farmland: (Farmland) a precision farming farmland marked organic.
+        """
+        client.put(
+            self.season_farmland_url(
+                farms[1].id, precision_farming_season.number, organic_farmland.number
+            ),
+            json={"crop": "WHEAT"},
+        )
+
+        result = client.put(
+            self.nitrogen_url(
+                farms[1].id, precision_farming_season.number, organic_farmland.number
+            ),
+            json={
+                "layers": [
+                    {"role": "organic", "source": "slurry"},
+                    {"role": "organic", "source": "manure"},
+                ]
+            },
+        )
+
+        assert result.status_code == status.HTTP_200_OK
+        assert {layer["source"] for layer in result.json()["layers"]} == {"slurry", "manure"}
+
+    def test_nitrogen_apply_marks_the_layer_applied(
+        self, client, session, farms, precision_farming_season, applied_organic_layer
+    ) -> None:
+        """
+        Test that marking a nitrogen layer applied is reflected in the farmland's plan.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param precision_farming_season: (Season) active precision farming season fixture.
+        :param applied_organic_layer: (NitrogenLayer) applied organic layer fixture.
+        """
+        farmland_plan = client.get(
+            self.farmland_plan_url(farms[1].id, precision_farming_season.number, 1)
+        ).json()
+        organic_layer = farmland_plan["nitrogen"]["layers"][0]
+
+        assert organic_layer["id"] == str(applied_organic_layer.id)
+        assert organic_layer["applied"] is True
+
+    @pytest.mark.parametrize(
+        "organic_source, top_up_kg_per_ha, undo, expected_status",
+        [
+            ("slurry", None, False, status.HTTP_409_CONFLICT),
+            ("manure", 10, False, status.HTTP_409_CONFLICT),
+            ("slurry", None, True, status.HTTP_200_OK),
+        ],
+    )
+    def test_nitrogen_update_locks_the_applied_layer_until_undone(
+        self,
+        client,
+        session,
+        farms,
+        precision_farming_season,
+        applied_organic_layer,
+        organic_source,
+        top_up_kg_per_ha,
+        undo,
+        expected_status,
+    ) -> None:
+        """
+        Test that changing an applied nitrogen layer returns a 409 until its event is undone.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param precision_farming_season: (Season) active precision farming season fixture.
+        :param applied_organic_layer: (NitrogenLayer) applied organic layer fixture.
+        :param organic_source: (str) the organic layer's new source.
+        :param top_up_kg_per_ha: (int | None) the top-up layer's new amount, None to leave it.
+        :param undo: (bool) whether to delete the 'nitrogen_applied' event first.
+        :param expected_status: (int) the expected response status.
+        """
+        number = precision_farming_season.number
+        if undo:
+            farmland_plan = client.get(self.farmland_plan_url(farms[1].id, number, 1)).json()
+            event_id = farmland_plan["nitrogen"]["layers"][0]["event_id"]
+            client.delete(self.events_url(farms[1].id, number, 1, f"/{event_id}"))
+
+        result = client.put(
+            self.nitrogen_url(farms[1].id, number, 1),
+            json={
+                "layers": [
+                    {
+                        "id": str(applied_organic_layer.id),
+                        "role": "organic",
+                        "source": organic_source,
+                    },
+                    {
+                        "role": "top_up",
+                        "source": "liquid_fertilizer",
+                        "kg_per_ha": top_up_kg_per_ha,
+                    },
+                ]
+            },
+        )
+
+        assert result.status_code == expected_status
+
+    def test_base_game_farmland_plan_has_null_nitrogen_and_lime(
+        self, client, session, farms, active_season, base_game_farmlands, farm_crops
+    ) -> None:
+        """
+        Test that a base game farmland's plan has no nitrogen or lime.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param active_season: (Season) active season fixture.
+        :param base_game_farmlands: (list[Farmland]) base game farmlands fixture.
+        :param farm_crops: (list[Crop]) the farm's crops.
+        """
+        client.put(
+            self.season_farmland_url(farms[0].id, active_season.number, 1), json={"crop": "WHEAT"}
+        )
+
+        farmland_plan = client.get(
+            self.farmland_plan_url(farms[0].id, active_season.number, 1)
+        ).json()
+
+        assert farmland_plan["nitrogen"] is None
+        assert farmland_plan["lime"] is None
+
+    @pytest.mark.parametrize("farmland_number", [999, 3])
+    def test_get_farmland_plan_for_an_inaccessible_farmland_returns_404(
+        self, client, session, farms, active_season, base_game_farmlands, farmland_number
+    ) -> None:
+        """
+        Test that getting the plan for a farmland that doesn't exist, or isn't owned, returns a 404.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param active_season: (Season) active season fixture.
+        :param base_game_farmlands: (list[Farmland]) base game farmlands fixture.
+        :param farmland_number: (int) a farmland number that doesn't exist, or that isn't owned.
+        """
+        result = client.get(
+            self.farmland_plan_url(farms[0].id, active_season.number, farmland_number)
+        )
+
+        assert result.status_code == status.HTTP_404_NOT_FOUND
+
+    def test_get_season_plan_for_a_season_that_does_not_exist_returns_404(
+        self, client, session, farms
+    ) -> None:
+        """
+        Test that getting the plan for a season number that doesn't exist returns a 404.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        """
+        result = client.get(self.plan_url(farms[0].id, 99))
+
+        assert result.status_code == status.HTTP_404_NOT_FOUND
+
+    def test_delete_event_that_does_not_exist_returns_404(
+        self, client, session, farms, active_season, base_game_farmlands
+    ) -> None:
+        """
+        Test that deleting an event id that doesn't exist on the farmland's season returns a 404.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param active_season: (Season) active season fixture.
+        :param base_game_farmlands: (list[Farmland]) base game farmlands fixture.
+        """
+        result = client.delete(self.events_url(farms[0].id, active_season.number, 1, f"/{uuid4()}"))
+
+        assert result.status_code == status.HTTP_404_NOT_FOUND

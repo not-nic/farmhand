@@ -205,7 +205,7 @@ class TestFarmlandRoutes:
         :param base_game_farmland: (Farmland) base game farmland fixture.
         """
         url = self.farmland_url(farm.id, base_game_farmland.number)
-        payload = {"name": "Top Fields", "weeds": "sprayed", "fertilized": "none", "limed": False}
+        payload = {"name": "Top Fields", "fertilized": "none", "limed": False}
 
         result = client.patch(url, json=payload)
 
@@ -213,9 +213,32 @@ class TestFarmlandRoutes:
         farmland = client.get(url).json()
         assert {key: farmland[key] for key in payload} == payload
 
-    def test_update_farmland_on_precision_farm(self, client, farms, precision_farming_farmland):
+    @pytest.mark.parametrize("field, value", [("plowed", True), ("weeds", "sprayed")])
+    def test_update_farmland_rejects_removed_work_state_fields(
+        self, client, farm, base_game_farmland, field, value
+    ):
         """
-        Test that a precision farming farmland's work state is updated.
+        Test that updating a farmland with a removed work-state field
+        (plowed, rolled, mulched, weeds) returns a 422: field work now
+        lives in the season's flag chips instead.
+        :param client: (TestClient) FastAPI test client.
+        :param farm: (Farm) base game farm fixture.
+        :param base_game_farmland: (Farmland) base game farmland fixture.
+        :param field: (str) the removed field to send.
+        :param value: the value to send for the removed field.
+        """
+        url = self.farmland_url(farm.id, base_game_farmland.number)
+
+        result = client.patch(url, json={field: value})
+
+        assert result.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+
+    def test_update_farmland_rejects_unknown_fields(
+        self, client, farms, precision_farming_farmland
+    ):
+        """
+        Test that updating a farmland with unknown fields (e.g. the removed
+        nitrogen_level/ph_level precision state) returns a 422.
         :param client: (TestClient) FastAPI test client.
         :param farms: (list[Farm]) farms fixture.
         :param precision_farming_farmland: (Farmland) precision farming farmland fixture.
@@ -225,9 +248,7 @@ class TestFarmlandRoutes:
 
         result = client.patch(url, json=payload)
 
-        assert result.status_code == status.HTTP_204_NO_CONTENT
-        farmland = client.get(url).json()
-        assert {key: farmland[key] for key in payload} == payload
+        assert result.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
 
     def test_patch_type_removes_and_re_adds_cards(
         self, client, farm, base_game_farmland, active_season, season_farmland_repository
@@ -321,41 +342,6 @@ class TestFarmlandRoutes:
 
         card = season_farmland_repository.get_by_season_and_farmland(active_season.id, unowned.id)
         assert card is None
-
-    def test_purchase_farmland_sets_needs_plowing_for_a_prior_root_crop(
-        self,
-        client,
-        farm,
-        base_game_farmland,
-        active_season,
-        farm_crops,
-        planned_season,
-        season_farmland_repository,
-    ):
-        """
-        Test that a re-purchased farmland's planned card needs plowing when its last crop was a root crop.
-        :param client: (TestClient) FastAPI test client.
-        :param farm: (Farm) base game farm fixture.
-        :param base_game_farmland: (Farmland) base game farmland fixture.
-        :param active_season: (Season) active season fixture.
-        :param farm_crops: (list[Crop]) the farm's crops.
-        :param planned_season: (Season) planned season fixture.
-        :param season_farmland_repository: (SeasonFarmlandRepository) season farmland repository.
-        """
-        url = self.farmland_url(farm.id, base_game_farmland.number)
-        client.put(
-            f"{settings.API_V1_STR}/farms/{farm.id}/seasons/{active_season.number}"
-            f"/farmlands/{base_game_farmland.number}",
-            json={"crop": "WHEAT"},
-        )
-        client.post(f"{url}/sell")
-
-        client.post(f"{url}/purchase")
-
-        card = season_farmland_repository.get_by_season_and_farmland(
-            planned_season.id, base_game_farmland.id
-        )
-        assert card.needs_plowing is True
 
     def test_purchase_farmland_does_not_duplicate_an_existing_card(
         self, client, farm, base_game_farmlands, active_season, season_farmland_repository

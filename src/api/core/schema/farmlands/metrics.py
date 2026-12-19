@@ -4,6 +4,8 @@ Pydantic schema for farmland metrics.
 
 from pydantic import BaseModel
 
+from src.api.core.schema.seasons.planning import Range
+
 
 class PotentialYieldModel(BaseModel):
     """
@@ -22,6 +24,7 @@ class SeedUsageModel(BaseModel):
 
     seed_usage: float
     seed_costs: float
+    rate_range: Range | None = None
 
 
 class FertilizerUsageModel(BaseModel):
@@ -34,6 +37,16 @@ class FertilizerUsageModel(BaseModel):
     fertilizer_costs: float
 
 
+class TargetNitrogenModel(BaseModel):
+    """
+    Pydantic model for a Precision Farming farmland's target nitrogen: the
+    farmland average and the range across its major soil zones.
+    """
+
+    average_kg_ha: float
+    range: Range
+
+
 class MetricsResponseModel(BaseModel):
     """
     Pydantic model to create the metrics response
@@ -43,5 +56,5 @@ class MetricsResponseModel(BaseModel):
     estimated_seed_usage: SeedUsageModel
     estimated_fertilizer_usage: FertilizerUsageModel
     estimated_harvest_income: float
-    target_nitrogen_kg_ha: float | None = None
+    target_nitrogen: TargetNitrogenModel | None = None
     target_ph: float | None = None

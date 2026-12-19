@@ -8,7 +8,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from src.api.constants import SeasonStatus
+from src.api.constants import CropStatus, SeasonStatus
 from src.api.core.db.models.farmlands import Farmland
 from src.api.core.db.models.farms import Farm
 from src.api.core.db.models.seasons import Season, SeasonFarmland
@@ -29,7 +29,7 @@ from src.api.core.schema.seasons import (
     SeasonFarmlandUpdate,
     SeasonMetricsResponse,
 )
-from src.api.services.metrics import MetricService
+from src.api.services.planning import EstimateService, NitrogenPlanService, SeasonPlanService
 
 
 class SeasonService:
@@ -43,7 +43,10 @@ class SeasonService:
         self.season_farmland_repository = SeasonFarmlandRepository(db)
         self.farmland_repository = FarmlandRepository(db)
         self.crop_repository = CropRepository(db)
-        self.metric_service = MetricService(db)
+        self.season_plan_service = SeasonPlanService.from_db(db)
+        self.estimate_service = EstimateService(
+            self.season_plan_service, NitrogenPlanService.from_db(db)
+        )
 
     def get_seasons(self, farm_id: UUID) -> list[Season]:
         """
@@ -205,12 +208,14 @@ class SeasonService:
             )
 
         update_data = update.model_dump(exclude_unset=True)
+        explicit_crop_status = "crop_status" in update_data
+        resets_crop_status = "crop" in update_data or update_data.get("fallow") is True
 
         if "crop" in update_data:
             crop_type = update_data.pop("crop")
             update_data["crop_id"] = self._resolve_crop_id(season.farm_id, crop_type)
-            if update_data["crop_id"] is not None:
-                update_data["fallow"] = False
+            # Choosing a crop, or "No crop", takes the card out of fallow.
+            update_data.setdefault("fallow", False)
 
         if "cover_crop" in update_data:
             cover_crop_type = update_data.pop("cover_crop")
@@ -218,6 +223,16 @@ class SeasonService:
 
         if update_data.get("fallow"):
             update_data["crop_id"] = None
+
+        if resets_crop_status and not explicit_crop_status:
+            update_data["crop_status"] = CropStatus.GROWING
+            update_data["harvested_at"] = None
+        elif explicit_crop_status:
+            if update_data["crop_status"] == CropStatus.HARVESTED:
+                if card.crop_status != CropStatus.HARVESTED:
+                    update_data["harvested_at"] = datetime.now()
+            else:
+                update_data["harvested_at"] = None
 
         if update_data:
             self.season_farmland_repository.update(card, **update_data)
@@ -271,7 +286,7 @@ class SeasonService:
             crop_split.append(self._build_fallow_entry(fallow_area_ha, planned_area_ha))
         crop_split.sort(key=lambda entry: entry.area_ha, reverse=True)
 
-        estimates = await self._build_estimate_totals(cropped_cards)
+        estimates = self._build_estimate_totals(season, cropped_cards)
 
         return SeasonMetricsResponse(
             total_area_ha=total_area_ha,
@@ -345,8 +360,7 @@ class SeasonService:
     def _create_missing_cards(self, season: Season, farmlands: list[Farmland]) -> None:
         """
         Create a card in the given season for every farmland that doesn't
-        already have one, with 'needs_plowing' set as a reminder when the
-        farmland's card in the most recent earlier season had a root crop.
+        already have one.
         :param season: the season to create cards in.
         :param farmlands: the farmlands that should have a card.
         """
@@ -360,46 +374,9 @@ class SeasonService:
         if not missing:
             return
 
-        root_crop_farmland_ids = self._farmlands_with_previous_root_crop(season, missing)
-        created = self.season_farmland_repository.create_season_cards(
+        self.season_farmland_repository.create_season_cards(
             season.id, [farmland.id for farmland in missing]
         )
-
-        for card in created:
-            if card.farmland_id in root_crop_farmland_ids:
-                card.needs_plowing = True
-
-    def _farmlands_with_previous_root_crop(
-        self, season: Season, farmlands: list[Farmland]
-    ) -> set[UUID]:
-        """
-        Of the given farmlands, find which had a root crop on their card in
-        the most recent season before the given one.
-        :param season: the season being created/started.
-        :param farmlands: the farmlands to check.
-        :return: the ids of farmlands with a prior root crop.
-        """
-        earlier_seasons = [
-            other
-            for other in self.season_repository.get_all_for_farm(season.farm_id)
-            if other.number < season.number
-        ]
-        if not earlier_seasons:
-            return set()
-
-        previous_season = max(earlier_seasons, key=lambda other: other.number)
-
-        return {
-            farmland.id
-            for farmland in farmlands
-            if (
-                card := self.season_farmland_repository.get_by_season_and_farmland(
-                    previous_season.id, farmland.id
-                )
-            )
-            and card.crop
-            and card.crop.root_crop
-        }
 
     @staticmethod
     def _card_to_response(card: SeasonFarmland) -> SeasonFarmlandCardResponse:
@@ -416,13 +393,9 @@ class SeasonService:
             type=card.farmland.type,
             crop=card.crop.fruit_type if card.crop else None,
             cover_crop=card.cover_crop.fruit_type if card.cover_crop else None,
-            limed=card.limed,
-            slurry=card.slurry,
-            manure=card.manure,
-            plowed=card.plowed,
-            needs_plowing=card.needs_plowing,
             fallow=card.fallow,
             notes=card.notes,
+            crop_status=card.crop_status,
             harvested_at=card.harvested_at,
         )
 
@@ -467,12 +440,13 @@ class SeasonService:
             percent=fallow_area_ha / planned_area_ha * 100,
         )
 
-    async def _build_estimate_totals(
-        self, cropped_cards: list[SeasonFarmland]
+    def _build_estimate_totals(
+        self, season: Season, cropped_cards: list[SeasonFarmland]
     ) -> SeasonEstimatesTotals:
         """
-        Calculate the totals of the per-card MetricService estimates across
-        every card that has a crop assigned.
+        Calculate the totals of the per-card yield, seed, fertiliser and
+        income estimates across every card that has a crop assigned.
+        :param season: the season the cards belong to.
         :param cropped_cards: the cards that have a crop assigned.
         :return: the summed estimate totals.
         """
@@ -487,7 +461,8 @@ class SeasonService:
         )
 
         for card in cropped_cards:
-            estimates = await self.metric_service.build_estimates(card.farmland, card.crop)
+            outstanding = self.season_plan_service.outstanding_flags(season, card)
+            estimates = self.estimate_service.build_estimates(card.farmland, card.crop, outstanding)
             totals.potential_yield += estimates.estimated_yield.potential_yield
             totals.harvest_value += estimates.estimated_yield.harvest_value
             totals.seed_usage += estimates.estimated_seed_usage.seed_usage
