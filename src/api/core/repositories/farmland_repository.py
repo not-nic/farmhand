@@ -9,7 +9,7 @@ from sqlalchemy import and_, select
 from sqlalchemy.orm import Session, selectinload
 
 from src.api.constants import FarmTypes
-from src.api.core.db.models.farmlands import BaseGameFarmlandState, Farmland, PrecisionFarmlandState
+from src.api.core.db.models.farmlands import BaseGameFarmlandState, Farmland
 from src.api.core.repositories import Repository
 from src.api.core.schema.maps.maps import MapFarmlandModel
 
@@ -73,14 +73,13 @@ class FarmlandRepository(Repository[Farmland]):
 
     def update_obj(self, farmland: Farmland, **kwargs) -> Farmland:
         """
-        Update the details of a farmland and any associated state relationship
-        such as base_game_state or precision_state, without committing.
+        Update the details of a farmland and its base_game_state relationship,
+        without committing.
         :param farmland: The farmland instance to update.
         :param kwargs: Parameters to update, e.g. {name: "Top Fields"}.
         :return: The updated farmland object.
         """
         base_state_values = ["fertilized", "limed"]
-        precision_state_values = ["nitrogen_level", "ph_level"]
 
         for key, value in kwargs.items():
             if hasattr(farmland, key):
@@ -90,13 +89,6 @@ class FarmlandRepository(Repository[Farmland]):
             base_state_kwargs = {key: kwargs[key] for key in base_state_values if key in kwargs}
             if base_state_kwargs:
                 self._set_fields(farmland.base_game_state, **base_state_kwargs)
-
-        if farmland.precision_state:
-            precision_state_kwargs = {
-                key: kwargs[key] for key in precision_state_values if key in kwargs
-            }
-            if precision_state_kwargs:
-                self._set_fields(farmland.precision_state, **precision_state_kwargs)
 
         return farmland
 
@@ -123,11 +115,9 @@ class FarmlandRepository(Repository[Farmland]):
 
         self.db.flush()
 
-        for farmland in created:
-            if farm_type == FarmTypes.BASE:
+        if farm_type == FarmTypes.BASE:
+            for farmland in created:
                 self.db.add(BaseGameFarmlandState(id=farmland.id))
-            elif farm_type == FarmTypes.PRECISION_FARMING:
-                self.db.add(PrecisionFarmlandState(id=farmland.id))
 
         self.db.flush()
 

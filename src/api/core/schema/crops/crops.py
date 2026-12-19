@@ -36,7 +36,6 @@ class CropResponse(BaseModel):
     seed_liters_per_ha: float
     price_per_liter: float | None = None
     sell_price_per_liter: float | None = None
-    nitrogen_per_kg_ha: float | None = None
     nitrogen_targets: SoilTypeValues | None = None
     yield_potential: SoilTypeValues | None = None
     seed_rates: SeedRates | None = None
@@ -70,7 +69,6 @@ class CropCreateRequest(BaseModel):
     yield_per_ha: NonNegativeFloat
     seed_liters_per_ha: NonNegativeFloat
     price_per_liter: NonNegativeFloat | None = None
-    nitrogen_per_kg_ha: NonNegativeFloat | None = None
     nitrogen_targets: SoilTypeValues | None = None
     yield_potential: SoilTypeValues | None = None
     seed_rates: SeedRates | None = None
@@ -94,7 +92,6 @@ class CropUpdate(BaseModel):
     yield_per_ha: NonNegativeFloat | None = None
     seed_liters_per_ha: NonNegativeFloat | None = None
     price_per_liter: NonNegativeFloat | None = None
-    nitrogen_per_kg_ha: NonNegativeFloat | None = None
     nitrogen_targets: SoilTypeValues | None = None
     yield_potential: SoilTypeValues | None = None
     seed_rates: SeedRates | None = None

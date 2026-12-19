@@ -8,9 +8,9 @@ from decimal import Decimal
 
 import pytest
 
-from src.api.constants import FarmTypes, FertilizerStates, SeasonStatus, TaskBoardKind, WeedStates
+from src.api.constants import FarmTypes, FertilizerStates, SeasonStatus, TaskBoardKind
 from src.api.core.db.models.crops import Crop
-from src.api.core.db.models.farmlands import BaseGameFarmlandState, Farmland, PrecisionFarmlandState
+from src.api.core.db.models.farmlands import BaseGameFarmlandState, Farmland
 from src.api.core.db.models.farms import Farm
 from src.api.core.db.models.seasons import Season, SeasonFarmland
 from src.api.core.db.models.tasks import TaskBoard
@@ -91,7 +91,6 @@ def farm_crops(farms, db) -> list[Crop]:
                     "name": "Wheat",
                     "yield_liters_per_sqm": 0.89,
                     "seed_liters_per_sqm": 0.05,
-                    "nitrogen_per_kg_ha": 200.0,
                     "price_per_liter": 0.377,
                     "root_crop": True,
                     "needs_rolling": False,
@@ -115,7 +114,6 @@ def farm_crops(farms, db) -> list[Crop]:
                     "name": "Barley",
                     "yield_liters_per_sqm": 0.96,
                     "seed_liters_per_sqm": 0.05,
-                    "nitrogen_per_kg_ha": 200.0,
                     "price_per_liter": 0.313,
                     "root_crop": True,
                     "needs_rolling": False,
@@ -127,7 +125,6 @@ def farm_crops(farms, db) -> list[Crop]:
                     "name": "Maize",
                     "yield_liters_per_sqm": 0.92,
                     "seed_liters_per_sqm": 0.04,
-                    "nitrogen_per_kg_ha": 200.0,
                     "price_per_liter": 0.808,
                     "root_crop": True,
                     "needs_rolling": False,
@@ -139,7 +136,6 @@ def farm_crops(farms, db) -> list[Crop]:
                     "name": "Canola",
                     "yield_liters_per_sqm": 0.72,
                     "seed_liters_per_sqm": 0.015,
-                    "nitrogen_per_kg_ha": 180.0,
                     "price_per_liter": 0.45,
                     "root_crop": False,
                     "needs_rolling": True,
@@ -151,7 +147,6 @@ def farm_crops(farms, db) -> list[Crop]:
                     "name": "Oilseed Radish",
                     "yield_liters_per_sqm": 0,
                     "seed_liters_per_sqm": 0.03,
-                    "nitrogen_per_kg_ha": 0.0,
                     "price_per_liter": 0.0,
                     "root_crop": False,
                     "needs_rolling": False,
@@ -252,7 +247,6 @@ def mock_map_response(httpserver):
                 "harvested_in": ["July", "August", "September"],
                 "nitrogen_targets": {"loam": 200.0},
                 "yield_potential": {"loam": 1.25},
-                "nitrogen_per_kg_ha": 200.0,
             },
             {
                 "fruit_type": "BARLEY",
@@ -329,7 +323,6 @@ def mock_map_response_without_crops(httpserver):
                 "harvested_in": ["July", "August", "September"],
                 "nitrogen_targets": None,
                 "yield_potential": None,
-                "nitrogen_per_kg_ha": 200.0,
                 "default_crop": True,
             },
             {
@@ -345,7 +338,6 @@ def mock_map_response_without_crops(httpserver):
                 "harvested_in": ["September"],
                 "nitrogen_targets": None,
                 "yield_potential": None,
-                "nitrogen_per_kg_ha": None,
                 "default_crop": False,
             },
         ],
@@ -375,10 +367,6 @@ def base_game_farmlands(farms: list[Farm], db) -> list[Farmland]:
             "price_scale": Decimal("1.0"),
             "starting": True,
             "owned": True,
-            "plowed": True,
-            "rolled": True,
-            "mulched": True,
-            "weeds": WeedStates.NO_WEEDS,
             "soil_types": {"loam": 100.0},
             "coordinates": [[0, 0], [10, 0], [10, 10], [0, 10]],
             "state": {"fertilized": FertilizerStates.ONE_HUNDRED_PERCENT, "limed": True},
@@ -390,10 +378,6 @@ def base_game_farmlands(farms: list[Farm], db) -> list[Farmland]:
             "price_scale": Decimal("1.0"),
             "starting": False,
             "owned": True,
-            "plowed": True,
-            "rolled": True,
-            "mulched": False,
-            "weeds": WeedStates.MEDIUM_WEEDS,
             "soil_types": {"sandy_loam": 100.0},
             "coordinates": [[0, 0], [20, 0], [20, 20], [0, 20]],
             "state": {"fertilized": FertilizerStates.FIFTY_PERCENT, "limed": True},
@@ -405,10 +389,6 @@ def base_game_farmlands(farms: list[Farm], db) -> list[Farmland]:
             "price_scale": Decimal("1.0"),
             "starting": False,
             "owned": False,
-            "plowed": True,
-            "rolled": True,
-            "mulched": False,
-            "weeds": WeedStates.MEDIUM_WEEDS,
             "soil_types": {"loamy_sand": 100.0},
             "coordinates": [[0, 0], [10, 0], [10, 10], [0, 10]],
             "state": {"fertilized": FertilizerStates.FIFTY_PERCENT, "limed": True},
@@ -436,7 +416,6 @@ def precision_farming_farmlands(farms: list[Farm], db) -> list[Farmland]:
     :return: list(Farmland) of precision farming farmlands.
     """
     farmland_repository = FarmlandRepository(db)
-    state_repository = Repository(db, PrecisionFarmlandState)
 
     entries = [
         {
@@ -446,13 +425,8 @@ def precision_farming_farmlands(farms: list[Farm], db) -> list[Farmland]:
             "price_scale": Decimal("1.0"),
             "starting": True,
             "owned": True,
-            "plowed": True,
-            "rolled": True,
-            "mulched": True,
-            "weeds": WeedStates.NO_WEEDS,
             "soil_types": {"sandy_loam": 100.0},
             "coordinates": [[0, 0], [10, 0], [10, 10], [0, 10]],
-            "state": {"nitrogen_level": 200, "ph_level": 6.500},
         },
         {
             "number": 2,
@@ -461,13 +435,8 @@ def precision_farming_farmlands(farms: list[Farm], db) -> list[Farmland]:
             "price_scale": Decimal("1.0"),
             "starting": False,
             "owned": True,
-            "plowed": True,
-            "rolled": True,
-            "mulched": False,
-            "weeds": WeedStates.MEDIUM_WEEDS,
             "soil_types": {"loam": 100.0},
             "coordinates": [[0, 0], [20, 0], [20, 20], [0, 20]],
-            "state": {"nitrogen_level": 100, "ph_level": 5.0},
         },
         {
             "number": 3,
@@ -476,21 +445,14 @@ def precision_farming_farmlands(farms: list[Farm], db) -> list[Farmland]:
             "price_scale": Decimal("1.0"),
             "starting": False,
             "owned": False,
-            "plowed": True,
-            "rolled": True,
-            "mulched": False,
-            "weeds": WeedStates.MEDIUM_WEEDS,
             "soil_types": {"silty_clay": 100.0},
             "coordinates": [[0, 0], [10, 0], [10, 10], [0, 10]],
-            "state": {"nitrogen_level": 100, "ph_level": 5.0},
         },
     ]
 
     farmlands = []
     for entry in entries:
-        state = entry.pop("state")
         farmland = farmland_repository.create(farm_id=farms[1].id, **entry)
-        state_repository.create(id=farmland.id, **state)
         farmlands.append(farmland_repository.get_by_id(farmland.id))
 
     return farmlands

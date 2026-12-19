@@ -29,7 +29,6 @@ class Crop(SqlAlchemyBase):
         yield_per_ha: the yield per hectare.
         seed_liters_per_ha: the litres of seed required per hectare.
         price_per_liter: the base price per litre.
-        nitrogen_per_kg_ha: the 'perfect' nitrogen per kg/ha for a crop.
         nitrogen_targets: Precision Farming target nitrogen (kg/ha) per soil type.
         yield_potential: Precision Farming yield potential multiplier per soil type.
         seed_rates: Precision Farming seed rates by level ("low", "medium", "high"), or None.
@@ -65,7 +64,6 @@ class Crop(SqlAlchemyBase):
     yield_per_ha: Mapped[float] = mapped_column(Float, nullable=False)
     seed_liters_per_ha: Mapped[float] = mapped_column(Float, nullable=False)
     price_per_liter: Mapped[float | None] = mapped_column(Float, nullable=True)
-    nitrogen_per_kg_ha: Mapped[float | None] = mapped_column(Float, nullable=True)
     nitrogen_targets: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     yield_potential: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     seed_rates: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)

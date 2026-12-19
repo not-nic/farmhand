@@ -198,7 +198,6 @@ class TestFarmRoutes:
             assert farmland.soil_types == expected["soil_types"]
             # a base game farm creates a base_game_state subrow for every farmland.
             assert farmland.base_game_state is not None
-            assert farmland.precision_state is None
 
         # Season 1 is created active, with cards only for starting/owned farmlands.
         season = season_repository.get_by_number(expected_farm.id, 1)
@@ -323,12 +322,12 @@ class TestFarmRoutes:
         assert expected_farm.name == "My Lovely Farm"
         assert expected_farm.description == "A farm I made up."
 
-    def test_create_precision_farming_farm_creates_precision_states(
+    def test_create_precision_farming_farm_creates_no_work_state(
         self, client, session, mock_map_response, farm_repository, farmland_repository
     ):
         """
-        Test that creating a precision farming farm creates a precision_state subrow
-        (rather than a base_game_state one) for every imported farmland.
+        Test that creating a precision farming farm doesn't create a
+        base_game_state subrow for its imported farmlands.
         :param client: FastAPI test client
         :param session: the user's session
         :param mock_map_response: fixture mocking the data-api map response
@@ -345,7 +344,6 @@ class TestFarmRoutes:
 
         assert len(farmlands) == 3
         for farmland in farmlands:
-            assert farmland.precision_state is not None
             assert farmland.base_game_state is None
 
     def test_create_farm_returns_404_if_no_map_is_found(self, client, session):

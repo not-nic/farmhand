@@ -80,7 +80,6 @@ class MapCropModel(BaseModel):
     harvested_in: list[str]
     nitrogen_targets: SoilTypeValues | None = None
     yield_potential: SoilTypeValues | None = None
-    nitrogen_per_kg_ha: float | None = None
     seed_rates: MapSeedRatesModel | None = None
 
 

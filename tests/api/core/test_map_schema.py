@@ -86,6 +86,17 @@ class TestMapCropModel:
         assert crop.default_crop is True
         assert "default_crop" not in crop.model_dump()
 
+    def test_ignores_unknown_fields_still_sent_by_the_data_api(self):
+        """
+        Test that a payload still containing the retired 'nitrogen_per_kg_ha'
+        field (the data-api hasn't been updated yet) still parses, and the
+        field isn't kept on the model.
+        """
+        crop = MapCropModel(**RAW_CROP, nitrogen_per_kg_ha=200.0)
+
+        assert crop.fruit_type == "WHEAT"
+        assert not hasattr(crop, "nitrogen_per_kg_ha")
+
 
 class TestMapFarmlandModel:
     def test_default_is_read_as_starting_and_returned_as_default(self):

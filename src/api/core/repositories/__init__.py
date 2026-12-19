@@ -6,6 +6,8 @@ from .base_repository import Repository
 from .crop_repository import CropRepository
 from .farm_repository import FarmRepository
 from .farmland_repository import FarmlandRepository
+from .nitrogen_layer_repository import NitrogenLayerRepository
+from .season_farmland_event_repository import SeasonFarmlandEventRepository
 from .season_farmland_repository import SeasonFarmlandRepository
 from .season_repository import SeasonRepository
 from .task_board_repository import TaskBoardRepository
@@ -24,4 +26,6 @@ __all__ = [
     "TaskColumnRepository",
     "SeasonRepository",
     "SeasonFarmlandRepository",
+    "SeasonFarmlandEventRepository",
+    "NitrogenLayerRepository",
 ]

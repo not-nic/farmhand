@@ -5,7 +5,6 @@ from .farmlands import (
     FarmlandsResponse,
     FarmlandUncombineRequest,
     FarmlandUpdate,
-    PrecisionFarmlandStateModel,
 )
 
 __all__ = [
@@ -15,5 +14,4 @@ __all__ = [
     "FarmlandCombineRequest",
     "FarmlandUncombineRequest",
     "BaseGameFarmlandStateModel",
-    "PrecisionFarmlandStateModel",
 ]

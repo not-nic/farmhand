@@ -6,19 +6,10 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, PrivateAttr, computed_field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, computed_field
 
-from src.api.constants import FarmlandType, FertilizerStates, WeedStates
+from src.api.constants import FarmlandType, FertilizerStates
 from src.api.core.schema.precision_farming import SoilTypeValues
-
-
-class PrecisionFarmlandStateModel(BaseModel):
-    """
-    Pydantic Response model for a farmland's 'Precision Farming' work state.
-    """
-
-    nitrogen_level: int | None = None
-    ph_level: float | None = None
 
 
 class BaseGameFarmlandStateModel(BaseModel):
@@ -50,11 +41,7 @@ class FarmlandResponse(BaseModel):
     coordinates: list | None = None
     soil_types: SoilTypeValues | None = None
     type: FarmlandType
-
-    plowed: bool
-    rolled: bool
-    mulched: bool
-    weeds: WeedStates = Field(default=WeedStates.NO_WEEDS)
+    organic: bool
 
     combined_into_number: int | None = None
     member_numbers: list[int] = Field(default_factory=list)
@@ -63,13 +50,9 @@ class FarmlandResponse(BaseModel):
     field_outline: list[list[list[float]]] | None = None
 
     _base_state: BaseGameFarmlandStateModel | None = PrivateAttr(default=None)
-    _precision_state: PrecisionFarmlandStateModel | None = PrivateAttr(default=None)
 
     def set_base_state(self, base_state: BaseGameFarmlandStateModel) -> None:
         self._base_state = base_state
-
-    def set_precision_state(self, precision_state: PrecisionFarmlandStateModel) -> None:
-        self._precision_state = precision_state
 
     @computed_field
     @property
@@ -92,16 +75,6 @@ class FarmlandResponse(BaseModel):
     def fertilized(self) -> FertilizerStates | None:
         return self._base_state.fertilized if self._base_state else None
 
-    @computed_field
-    @property
-    def nitrogen_level(self) -> int | None:
-        return self._precision_state.nitrogen_level if self._precision_state else None
-
-    @computed_field
-    @property
-    def ph_level(self) -> float | None:
-        return self._precision_state.ph_level if self._precision_state else None
-
     class Config:
         exclude_none = True
 
@@ -120,16 +93,13 @@ class FarmlandUpdate(BaseModel):
     Request model for updating a farmland's user label and work state.
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     name: str | None = None
     type: FarmlandType | None = None
-    plowed: bool | None = None
-    rolled: bool | None = None
-    mulched: bool | None = None
-    weeds: WeedStates | None = None
+    organic: bool | None = None
     limed: bool | None = None
     fertilized: FertilizerStates | None = None
-    nitrogen_level: int | None = None
-    ph_level: float | None = None
 
 
 class FarmlandCombineRequest(BaseModel):

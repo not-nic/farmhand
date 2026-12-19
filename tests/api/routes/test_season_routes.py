@@ -15,7 +15,7 @@ from src.api.core.repositories import (
     SeasonFarmlandRepository,
     SeasonRepository,
 )
-from src.api.services.metrics import MetricService
+from src.api.services.planning import EstimateService
 from src.config import settings
 from tests.conftest import UNIT_TESTING_USER
 
@@ -97,33 +97,6 @@ class TestSeasonRoutes:
 
         assert {card.farmland.number for card in cards} == owned_numbers
 
-    def test_create_planned_season_sets_needs_plowing_for_a_prior_root_crop(
-        self, client, session, farms, active_season, farm_crops, season_farmland_repository
-    ):
-        """
-        Test that a new season's card defaults 'needs_plowing' to True when
-        the farmland's card in the most recent earlier season had a root
-        crop (Wheat), but not for a non-root crop (Canola).
-        """
-        client.put(
-            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1",
-            json={"crop": "WHEAT"},
-        )
-        client.put(
-            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/2",
-            json={"crop": "CANOLA"},
-        )
-
-        result = client.post(self.season_url(farm_id=farms[0].id))
-        assert result.status_code == status.HTTP_201_CREATED
-
-        planned_season_id = UUID(result.json()["id"])
-        cards = season_farmland_repository.get_all_for_season(planned_season_id)
-
-        card_by_number = {card.farmland.number: card for card in cards}
-        assert card_by_number[1].needs_plowing is True
-        assert card_by_number[2].needs_plowing is False
-
     def test_create_planned_season_when_one_already_exists_returns_409(
         self, client, session, farms, active_season
     ):
@@ -149,7 +122,7 @@ class TestSeasonRoutes:
 
         card_json = next(card for card in result.json()["cards"] if card["farmland_number"] == 1)
         assert card_json["crop"] is None
-        assert card_json["limed"] is False
+        assert card_json["fallow"] is False
 
     def test_get_season_that_does_not_exist_returns_404(self, client, session, farms):
         """
@@ -218,18 +191,16 @@ class TestSeasonRoutes:
         )
         assert result.status_code == status.HTTP_404_NOT_FOUND
 
-    def test_update_season_farmland_card_sets_crop_and_flags(
+    def test_update_season_farmland_card_sets_crop_and_notes(
         self, client, session, farms, active_season, farm_crops
     ):
         """
-        Test updating a card's crop, cover crop, flags and notes. 'cover_crop'
-        is a reference to one of the farm's cover crops (Oilseed Radish).
+        Test updating a card's crop, cover crop and notes. 'cover_crop' is a
+        reference to one of the farm's cover crops (Oilseed Radish).
         """
         payload = {
             "crop": "WHEAT",
             "cover_crop": "OILSEEDRADISH",
-            "limed": True,
-            "slurry": True,
             "notes": "Looking good.",
         }
 
@@ -241,8 +212,6 @@ class TestSeasonRoutes:
         assert result.status_code == status.HTTP_200_OK
         assert result.json()["crop"] == "WHEAT"
         assert result.json()["cover_crop"] == "OILSEEDRADISH"
-        assert result.json()["limed"] is True
-        assert result.json()["slurry"] is True
         assert result.json()["notes"] == "Looking good."
 
     def test_update_season_farmland_card_clears_crop_when_null(
@@ -279,7 +248,8 @@ class TestSeasonRoutes:
         self, client, session, farms, active_season, farm_crops
     ):
         """
-        Test that a card's crop and fallow replace each other when either is set.
+        Test that a card's crop and fallow replace each other when either is set,
+        and that changing the crop resets 'crop_status' back to 'growing'.
 
         :param client: (TestClient) FastAPI test client.
         :param session: (str) unit test user session token.
@@ -289,18 +259,42 @@ class TestSeasonRoutes:
         """
         url = f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1"
         client.put(url, json={"crop": "WHEAT"})
+        client.put(url, json={"crop_status": "harvested"})
 
         fallow = client.put(url, json={"fallow": True}).json()
         planted = client.put(url, json={"crop": "BARLEY"}).json()
 
         assert (fallow["crop"], fallow["fallow"]) == (None, True)
+        assert (fallow["crop_status"], fallow["harvested_at"]) == ("growing", None)
         assert (planted["crop"], planted["fallow"]) == ("BARLEY", False)
+        assert (planted["crop_status"], planted["harvested_at"]) == ("growing", None)
+
+    def test_update_season_farmland_card_clearing_the_crop_ends_fallow(
+        self, client, session, farms, active_season, farm_crops
+    ):
+        """
+        Test that setting a fallow card's crop to none takes it out of
+        fallow, leaving it with no crop.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) unit test user session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param active_season: (Season) active season fixture.
+        :param farm_crops: (list[Crop]) the farm's crops.
+        """
+        url = f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1"
+        client.put(url, json={"fallow": True})
+
+        cleared = client.put(url, json={"crop": None}).json()
+
+        assert (cleared["crop"], cleared["fallow"]) == (None, False)
 
     def test_update_season_farmland_card_with_fallow_and_crop_returns_422(
         self, client, session, farms, active_season, farm_crops
     ):
         """
-        Test that a 422 is returned when one update sets both 'fallow' and a crop.
+        Test that a 422 is returned when one update sets both 'fallow' and a
+        crop, or an unknown 'crop_status'.
 
         :param client: (TestClient) FastAPI test client.
         :param session: (str) unit test user session token.
@@ -314,6 +308,12 @@ class TestSeasonRoutes:
         )
 
         assert result.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+
+        status_result = client.put(
+            f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1",
+            json={"crop_status": "rotten"},
+        )
+        assert status_result.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
 
     def test_update_season_farmland_card_with_unknown_crop_returns_404(
         self, client, session, farms, active_season, farm_crops
@@ -379,7 +379,9 @@ class TestSeasonRoutes:
         self, client, session, farms, active_season
     ):
         """
-        Test that 'harvested_at' can be set and cleared directly, as a plain field.
+        Test that 'harvested_at' can be set and cleared directly, and is
+        stamped when 'crop_status' moves to harvested and cleared when it
+        moves back.
         """
         url = f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}/farmlands/1"
 
@@ -388,6 +390,18 @@ class TestSeasonRoutes:
 
         unharvested_result = client.put(url, json={"harvested_at": None})
         assert unharvested_result.json()["harvested_at"] is None
+
+        ready_result = client.put(url, json={"crop_status": "ready"})
+        assert ready_result.json()["crop_status"] == "ready"
+        assert ready_result.json()["harvested_at"] is None
+
+        harvested_result = client.put(url, json={"crop_status": "harvested"})
+        assert harvested_result.json()["crop_status"] == "harvested"
+        assert harvested_result.json()["harvested_at"] is not None
+
+        growing_result = client.put(url, json={"crop_status": "growing"})
+        assert growing_result.json()["crop_status"] == "growing"
+        assert growing_result.json()["harvested_at"] is None
 
     def test_update_season_farmland_card_on_completed_season_returns_409(
         self, client, session, farms, active_season, season_repository
@@ -444,11 +458,11 @@ class TestSeasonRoutes:
 
         farmland_repository = FarmlandRepository(db)
         crop_repository = CropRepository(db)
-        metric_service = MetricService(db)
+        estimate_service = EstimateService.from_db(db)
 
         farmland = farmland_repository.get_farmland_by_number(1, farms[0].id)
         crop = crop_repository.get_by_fruit_type(farms[0].id, "WHEAT")
-        expected_estimates = await metric_service.build_estimates(farmland, crop)
+        expected_estimates = estimate_service.build_estimates(farmland, crop)
 
         assert metrics["estimates"]["potential_yield"] == (
             expected_estimates.estimated_yield.potential_yield

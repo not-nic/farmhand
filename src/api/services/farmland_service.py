@@ -20,7 +20,6 @@ from src.api.core.schema.farmlands import (
     FarmlandResponse,
     FarmlandsResponse,
     FarmlandUpdate,
-    PrecisionFarmlandStateModel,
 )
 from src.api.core.schema.seasons import FarmlandHistoryEntry
 from src.api.services.geometry_service import merged_outline
@@ -272,11 +271,6 @@ class FarmlandService:
         if farmland.base_game_state:
             farmland_data.set_base_state(
                 BaseGameFarmlandStateModel(**farmland.base_game_state.to_dict())
-            )
-
-        if farmland.precision_state:
-            farmland_data.set_precision_state(
-                PrecisionFarmlandStateModel(**farmland.precision_state.to_dict())
             )
 
         return farmland_data
