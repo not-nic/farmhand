@@ -169,6 +169,18 @@ class TestFarmlandRoutes:
         assert result.status_code == status.HTTP_200_OK
         assert result.json() == expected.model_dump(mode="json", exclude_none=True)
 
+    def test_get_farmland_returns_soil_zones(self, client, farm, zoned_farmland, soil_zones):
+        """
+        Test that a farmland's soil zones are returned when it's fetched by number.
+        :param client: (TestClient) FastAPI test client.
+        :param farm: (Farm) base game farm fixture.
+        :param zoned_farmland: (Farmland) a farmland with soil zones.
+        :param soil_zones: (dict) the soil zones set on the farmland.
+        """
+        result = client.get(self.farmland_url(farm.id, zoned_farmland.number))
+
+        assert result.json()["soil_zones"] == soil_zones
+
     def test_get_farmland_that_does_not_exist(self, client, farm):
         """
         Test that a 404 is returned when the farmland number doesn't exist.
@@ -722,6 +734,32 @@ class TestFarmlandRoutes:
         assert main.field_soil_types == pytest.approx(
             {"loam": 100 * 15 / 35, "sandy_loam": 100 * 20 / 35}
         )
+
+    def test_field_soil_zones_merge_members_per_soil_type(
+        self, farm, zoned_farmland, soil_zones, base_game_farmlands, farmland_repository
+    ):
+        """
+        Test that a combined field's soil zones concatenate its members' polygons per soil type.
+        :param farm: (Farm) base game farm fixture.
+        :param zoned_farmland: (Farmland) farmland 1, with a loam polygon.
+        :param soil_zones: (dict) the loam polygon on farmland 1.
+        :param base_game_farmlands: (list[Farmland]) farmland 2 is the member.
+        :param farmland_repository: (FarmlandRepository) farmland repository fixture.
+        """
+        member = base_game_farmlands[1]
+        member_polygon = [[10, 10], [20, 10], [20, 20]]
+        farmland_repository.update(
+            member,
+            combined_into_id=zoned_farmland.id,
+            soil_zones={"loam": [member_polygon], "silty_clay": [member_polygon]},
+        )
+
+        main = farmland_repository.get_farmland_by_number(zoned_farmland.number, farm.id)
+
+        assert main.field_soil_zones == {
+            "loam": [*soil_zones["loam"], member_polygon],
+            "silty_clay": [member_polygon],
+        }
 
     def test_field_soil_types_is_none_when_group_has_no_soil_data(self, farm, farmland_repository):
         """

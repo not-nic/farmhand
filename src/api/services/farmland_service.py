@@ -22,7 +22,7 @@ from src.api.core.schema.farmlands import (
     FarmlandUpdate,
 )
 from src.api.core.schema.seasons import FarmlandHistoryEntry
-from src.api.services.geometry_service import merged_outline
+from src.api.services.geometry_service import fitted_zones, merged_outline
 from src.api.services.season_service import SeasonService
 
 
@@ -249,6 +249,7 @@ class FarmlandService:
         :param farmland: The farmland to get details about
         :return: a FarmlandResponse object containing all the details.
         """
+        field_soil_zones = farmland.field_soil_zones
         field_outline = None
         if farmland.members:
             field_outline = merged_outline(
@@ -259,12 +260,17 @@ class FarmlandService:
                 ]
             )
 
+        if field_soil_zones:
+            boundary = field_outline if farmland.members else [farmland.coordinates or []]
+            field_soil_zones = fitted_zones(field_soil_zones, boundary or [])
+
         farmland_data = FarmlandResponse(
             **farmland.to_dict(),
             combined_into_number=farmland.combined_into.number if farmland.combined_into else None,
             member_numbers=sorted(member.number for member in farmland.members),
             field_size_ha=farmland.field_size_ha,
             field_soil_types=farmland.field_soil_types,
+            field_soil_zones=field_soil_zones,
             field_outline=field_outline,
         )
 

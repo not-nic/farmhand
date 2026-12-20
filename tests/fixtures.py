@@ -247,6 +247,7 @@ def mock_map_response(httpserver):
                 "size_ha": 10.5,
                 "coordinates": [[0, 0], [10, 0], [10, 10], [0, 10]],
                 "soil_types": {"loam": 100.0},
+                "soil_zones": {"loam": [[[0, 0], [10, 0], [10, 10], [0, 10]]]},
                 "area_types": {"farmland": 100.0},
             },
             {
@@ -512,6 +513,27 @@ def mixed_soil_farmland(farms: list[Farm], db) -> Farmland:
         soil_types={"loamy_sand": 60.0, "loam": 38.0, "sandy_loam": 2.0},
     )
     return farmland_repository.get_by_id(farmland.id)
+
+
+@pytest.fixture
+def soil_zones() -> dict:
+    """
+    Fixture for a farmland's soil zones: one loam polygon.
+    :return: (dict) the soil zones, keyed by soil type.
+    """
+    return {"loam": [[[0, 0], [5, 0], [5, 5]]]}
+
+
+@pytest.fixture
+def zoned_farmland(base_game_farmland, soil_zones, db) -> Farmland:
+    """
+    Fixture for a base game farmland with soil zones.
+    :param base_game_farmland: base game farmland fixture.
+    :param soil_zones: soil zones fixture.
+    :param db: database session fixture.
+    :return: (Farmland) the farmland with its soil zones set.
+    """
+    return FarmlandRepository(db).update(base_game_farmland, soil_zones=soil_zones)
 
 
 @pytest.fixture

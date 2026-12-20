@@ -8,7 +8,7 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, computed_field
 
 from src.api.constants import FarmlandType
-from src.api.core.schema.precision_farming import SoilTypeValues
+from src.api.core.schema.precision_farming import SoilTypePolygons, SoilTypeValues
 
 SQM_PER_HA = 10000
 
@@ -27,6 +27,7 @@ class MapFarmlandModel(BaseModel):
     size_ha: float | None = None
     coordinates: list | None = None
     soil_types: SoilTypeValues | None = None
+    soil_zones: SoilTypePolygons | None = None
     area_types: dict[str, float] | None = Field(default=None, exclude=True)
 
     @computed_field

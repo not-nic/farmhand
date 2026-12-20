@@ -25,6 +25,26 @@ class SoilTypeValues(BaseModel):
         return {soil: value for soil, value in handler(self).items() if value is not None}
 
 
+Polygon = list[list[float]]
+
+
+class SoilTypePolygons(BaseModel):
+    """
+    A list of polygons per soil type, one field per SoilTypes member, in map coordinates. Soil types without polygons are left out when dumped.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    loamy_sand: list[Polygon] | None = None
+    sandy_loam: list[Polygon] | None = None
+    loam: list[Polygon] | None = None
+    silty_clay: list[Polygon] | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_missing(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        return {soil: value for soil, value in handler(self).items() if value is not None}
+
+
 class SeedRate(BaseModel):
     """
     One Precision Farming seed rate level. yield_factor scales the crop's soil
