@@ -30,6 +30,7 @@ class Farmland(SqlAlchemyBase):
         owned: whether the current player owns this farmland.
         coordinates: polygon data, in map metres.
         soil_types: percentage of the farmland covered by each soil type.
+        soil_zones: polygons of each soil type within the farmland, in map metres.
         type: how the farmland is marked, e.g. a field, yard or meadow.
         organic: whether the farmland is marked as organic, limiting its
             nitrogen plan to organic sources.
@@ -58,6 +59,7 @@ class Farmland(SqlAlchemyBase):
 
     coordinates: Mapped[list | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     soil_types: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    soil_zones: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
     type: Mapped[FarmlandType] = mapped_column(
         Enum(FarmlandType, native_enum=False), nullable=False, default=FarmlandType.FIELD
@@ -141,6 +143,20 @@ class Farmland(SqlAlchemyBase):
             return None
 
         return {soil_type: value / total_area for soil_type, value in weighted_totals.items()}
+
+    @property
+    def field_soil_zones(self) -> dict[str, list] | None:
+        """
+        The soil type polygons of this farmland and its combined members, merged per soil type.
+        :return: (dict[str, list] | None) the merged polygons, or None if none of the group has soil zones.
+        """
+        merged: dict[str, list] = {}
+
+        for farmland in [self, *self.members]:
+            for soil_type, polygons in (farmland.soil_zones or {}).items():
+                merged.setdefault(soil_type, []).extend(polygons)
+
+        return merged or None
 
     @property
     def can_join_combined_field(self) -> bool:

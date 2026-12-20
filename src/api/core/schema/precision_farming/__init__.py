@@ -1,3 +1,3 @@
-from .precision_farming import SeedRate, SeedRates, SoilTypeValues
+from .precision_farming import Polygon, SeedRate, SeedRates, SoilTypePolygons, SoilTypeValues
 
-__all__ = ["SoilTypeValues", "SeedRate", "SeedRates"]
+__all__ = ["Polygon", "SoilTypePolygons", "SoilTypeValues", "SeedRate", "SeedRates"]

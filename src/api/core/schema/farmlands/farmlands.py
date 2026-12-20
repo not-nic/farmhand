@@ -9,7 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, computed_field
 
 from src.api.constants import FarmlandType, FertilizerStates
-from src.api.core.schema.precision_farming import SoilTypeValues
+from src.api.core.schema.precision_farming import SoilTypePolygons, SoilTypeValues
 
 
 class BaseGameFarmlandStateModel(BaseModel):
@@ -40,6 +40,7 @@ class FarmlandResponse(BaseModel):
 
     coordinates: list | None = None
     soil_types: SoilTypeValues | None = None
+    soil_zones: SoilTypePolygons | None = None
     type: FarmlandType
     organic: bool
 
@@ -47,6 +48,7 @@ class FarmlandResponse(BaseModel):
     member_numbers: list[int] = Field(default_factory=list)
     field_size_ha: float = 0.0
     field_soil_types: SoilTypeValues | None = None
+    field_soil_zones: SoilTypePolygons | None = None
     field_outline: list[list[list[float]]] | None = None
 
     _base_state: BaseGameFarmlandStateModel | None = PrivateAttr(default=None)

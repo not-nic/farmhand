@@ -196,6 +196,7 @@ class TestFarmRoutes:
             assert float(farmland.size_ha) == expected["size_ha"]
             assert farmland.coordinates == expected["coordinates"]
             assert farmland.soil_types == expected["soil_types"]
+            assert farmland.soil_zones == expected.get("soil_zones")
             # a base game farm creates a base_game_state subrow for every farmland.
             assert farmland.base_game_state is not None
 
