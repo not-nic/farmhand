@@ -96,6 +96,35 @@ class TestNitrogenCalculator:
 
         assert plan.layers[1].total_kg == 1800.0
 
+    @pytest.mark.parametrize(
+        "source, expected_liters",
+        [
+            (NitrogenSource.SLURRY, 750000),
+            (NitrogenSource.DIGESTATE, 545454.5),
+            (NitrogenSource.MANURE, 551020.4),
+            (NitrogenSource.LIQUID_FERTILIZER, 6923.1),
+            (NitrogenSource.SOLID_FERTILIZER, 12500),
+        ],
+    )
+    def test_layer_liters_use_the_sources_nitrogen_by_weight(
+        self, precision_farming_farmland, wheat, source: NitrogenSource, expected_liters: float
+    ) -> None:
+        """
+        Test that a layer's liters are its nitrogen divided by the source's nitrogen per kg times its kg per litre.
+
+        :param precision_farming_farmland: (Farmland) a 15 ha, fully sandy loam farmland
+        :param wheat: (Crop) Wheat, with nitrogen targets per soil type
+        :param source: (NitrogenSource) nitrogen source of the single layer
+        :param expected_liters: (float) litres needed to supply the whole 2700 kg target
+        """
+        plan = NitrogenCalculator(wheat, precision_farming_farmland).build_plan(
+            chopped_straw=False,
+            cover_crop=False,
+            passes=[NitrogenLayerSpec(source=source)],
+        )
+
+        assert plan.layers[0].liters == pytest.approx(expected_liters, rel=1e-5)
+
     def test_applied_layers_count_toward_in_place_and_balance(
         self, precision_farming_farmland, wheat
     ) -> None:
