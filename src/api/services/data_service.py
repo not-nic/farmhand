@@ -10,7 +10,13 @@ from httpx2 import ConnectError, RequestError, Response
 from src.api.core.config import settings
 from src.api.core.logger import logger
 from src.api.core.schema.crops import DefaultCropModel
-from src.api.core.schema.maps.maps import AssetResolveResponse, MapModel, MapPreviewsResponse
+from src.api.core.schema.maps.maps import (
+    AssetResolveResponse,
+    MapModel,
+    MapPreviewQuery,
+    MapPreviewResponse,
+)
+from src.api.core.schema.pagination import Page
 from src.api.exceptions.farmhand_data_api_exceptions import ServiceUnavailableError
 
 
@@ -23,17 +29,17 @@ class DataApiService:
     def __init__(self, url: str | None = None):
         self.data_api_url = url or settings.DATA_API_URL
 
-    async def get_maps(self, category: str | None = None) -> MapPreviewsResponse:
+    async def get_maps(self, query: MapPreviewQuery) -> Page[MapPreviewResponse]:
         """
-        Get the lightweight map preview listing from the data-api.
-        :param category: optional category to filter maps by.
-        :return: (MapPreviewsResponse) the map previews and their count.
+        Get a page of the lightweight map preview listing from the data-api.
+        :param query: (MapPreviewQuery) the category, search and pagination to pass through.
+        :return: (Page[MapPreviewResponse]) a page of map previews.
         """
         logger.debug("[Data API Service]: retrieving map preview listing from data-api")
 
-        params = {"category": category} if category is not None else {}
+        params = query.model_dump(exclude_none=True)
         response = await self._make_request("GET", "/maps", params=params)
-        return MapPreviewsResponse(**response.json())
+        return Page[MapPreviewResponse](**response.json())
 
     async def get_map_by_id(self, map_id: int) -> MapModel | None:
         """
