@@ -36,9 +36,17 @@ class NitrogenSourceValues:
     Game values for one nitrogen source.
     """
 
-    kg_n_per_liter: float
+    kg_n_per_kg: float
+    kg_per_liter: float
     organic: bool
     price_per_liter: float
+
+    @property
+    def kg_n_per_liter(self) -> float:
+        """
+        :return: (float) kg of nitrogen per litre of the source, from its nitrogen per kg and weight per litre.
+        """
+        return self.kg_n_per_kg * self.kg_per_liter
 
 
 # Base game seed price, per litre.
@@ -84,21 +92,23 @@ FERTILIZER_EFFECT_PERCENT: dict[FertilizerStates, float] = {
 
 NITROGEN_SOURCE_VALUES: dict[NitrogenSource, NitrogenSourceValues] = {
     NitrogenSource.SLURRY: NitrogenSourceValues(
-        kg_n_per_liter=0.004, organic=True, price_per_liter=0.0
+        kg_n_per_kg=0.004, kg_per_liter=0.90, organic=True, price_per_liter=0.0
     ),
     NitrogenSource.DIGESTATE: NitrogenSourceValues(
-        kg_n_per_liter=0.0055, organic=True, price_per_liter=0.0
+        kg_n_per_kg=0.0055, kg_per_liter=0.90, organic=True, price_per_liter=0.0
     ),
     NitrogenSource.MANURE: NitrogenSourceValues(
-        kg_n_per_liter=0.007, organic=True, price_per_liter=0.0
+        kg_n_per_kg=0.007, kg_per_liter=0.70, organic=True, price_per_liter=0.0
     ),
     NitrogenSource.LIQUID_FERTILIZER: NitrogenSourceValues(
-        kg_n_per_liter=0.351,
+        kg_n_per_kg=0.39,
+        kg_per_liter=1.00,
         organic=False,
         price_per_liter=FERTILIZER_PRICE_PER_LITER[FertilizerTypes.LIQUID],
     ),
     NitrogenSource.SOLID_FERTILIZER: NitrogenSourceValues(
-        kg_n_per_liter=0.214,
+        kg_n_per_kg=0.27,
+        kg_per_liter=0.80,
         organic=False,
         price_per_liter=FERTILIZER_PRICE_PER_LITER[FertilizerTypes.SOLID],
     ),
