@@ -3,7 +3,7 @@ Fixtures module for reusable pytest fixtures to be used across tests.
 """
 
 import datetime
-from collections.abc import Generator
+from collections.abc import AsyncGenerator
 from decimal import Decimal
 
 import pytest
@@ -47,7 +47,7 @@ from tests.utils import seed_default_boards
 
 
 @pytest.fixture
-def farms(user_id, db) -> Generator[list[Farm]]:
+async def farms(user_id, db) -> AsyncGenerator[list[Farm]]:
     """
     Fixture containing farms for the unit test user.
     :param db: The database session fixture.
@@ -56,10 +56,10 @@ def farms(user_id, db) -> Generator[list[Farm]]:
     """
     farm_repository = FarmRepository(db)
     farms = [
-        farm_repository.create(
+        await farm_repository.create(
             name="farm 1", description="description 1", map_name="map 1", owner_id=user_id
         ),
-        farm_repository.create(
+        await farm_repository.create(
             name="farm 2",
             description="description 2",
             farm_type=FarmTypes.PRECISION_FARMING,
@@ -69,12 +69,12 @@ def farms(user_id, db) -> Generator[list[Farm]]:
     ]
 
     for created_farm in farms:
-        seed_default_boards(db, created_farm.id)
+        await seed_default_boards(db, created_farm.id)
 
     yield farms
 
     for farm in farms:
-        farm_repository.delete(farm)
+        await farm_repository.delete(farm)
 
 
 @pytest.fixture
@@ -88,7 +88,7 @@ def farm(farms) -> Farm:
 
 
 @pytest.fixture
-def farm_crops(farms, db) -> list[Crop]:
+async def farm_crops(farms, db) -> list[Crop]:
     """
     Fixture seeding a base set of crops (Wheat, Barley, Maize, Canola, Oilseed
     Radish) on the base game farm, mirroring what creating a farm from a map
@@ -101,7 +101,7 @@ def farm_crops(farms, db) -> list[Crop]:
     :return: a list of crops.
     """
     crop_repository = CropRepository(db)
-    crops = crop_repository.create_from_map(
+    crops = await crop_repository.create_from_map(
         farm_id=farms[0].id,
         crops=[
             MapCropModel(**crop)
@@ -211,7 +211,7 @@ def farm_crops(farms, db) -> list[Crop]:
             ]
         ],
     )
-    crop_repository.save()
+    await crop_repository.save()
     return crops
 
 
@@ -386,7 +386,7 @@ def mock_map_response_without_crops(httpserver):
 
 
 @pytest.fixture
-def base_game_farmlands(farms: list[Farm], db) -> list[Farmland]:
+async def base_game_farmlands(farms: list[Farm], db) -> list[Farmland]:
     """
     Fixture containing a list of base game farmlands (owned, on a base game farm)
     with varied work states, used across farmland route and metric service tests.
@@ -436,15 +436,16 @@ def base_game_farmlands(farms: list[Farm], db) -> list[Farmland]:
     farmlands = []
     for entry in entries:
         state = entry.pop("state")
-        farmland = farmland_repository.create(farm_id=farms[0].id, **entry)
-        state_repository.create(id=farmland.id, **state)
-        farmlands.append(farmland_repository.get_by_id(farmland.id))
+        farmland = await farmland_repository.create(farm_id=farms[0].id, **entry)
+        await state_repository.create(id=farmland.id, **state)
+        await db.refresh(farmland)
+        farmlands.append(await farmland_repository.get_by_id(farmland.id))
 
     return farmlands
 
 
 @pytest.fixture
-def precision_farming_farmlands(farms: list[Farm], db) -> list[Farmland]:
+async def precision_farming_farmlands(farms: list[Farm], db) -> list[Farmland]:
     """
     Fixture containing a list of precision farming farmlands (owned, on a precision
     farming farm) with varied work states, used across farmland route and metric
@@ -490,14 +491,14 @@ def precision_farming_farmlands(farms: list[Farm], db) -> list[Farmland]:
 
     farmlands = []
     for entry in entries:
-        farmland = farmland_repository.create(farm_id=farms[1].id, **entry)
-        farmlands.append(farmland_repository.get_by_id(farmland.id))
+        farmland = await farmland_repository.create(farm_id=farms[1].id, **entry)
+        farmlands.append(await farmland_repository.get_by_id(farmland.id))
 
     return farmlands
 
 
 @pytest.fixture
-def mixed_soil_farmland(farms: list[Farm], db) -> Farmland:
+async def mixed_soil_farmland(farms: list[Farm], db) -> Farmland:
     """
     Fixture for a precision farming farmland with a minor (under 5%) soil zone, used to test that it's excluded from a rate range.
     :param farms: farms fixture
@@ -505,14 +506,14 @@ def mixed_soil_farmland(farms: list[Farm], db) -> Farmland:
     :return: (Farmland) a mixed-soil precision farming farmland.
     """
     farmland_repository = FarmlandRepository(db)
-    farmland = farmland_repository.create(
+    farmland = await farmland_repository.create(
         farm_id=farms[1].id,
         number=4,
         size_ha=Decimal("10.0"),
         owned=True,
         soil_types={"loamy_sand": 60.0, "loam": 38.0, "sandy_loam": 2.0},
     )
-    return farmland_repository.get_by_id(farmland.id)
+    return await farmland_repository.get_by_id(farmland.id)
 
 
 @pytest.fixture
@@ -525,7 +526,7 @@ def soil_zones() -> dict:
 
 
 @pytest.fixture
-def zoned_farmland(base_game_farmland, soil_zones, db) -> Farmland:
+async def zoned_farmland(base_game_farmland, soil_zones, db) -> Farmland:
     """
     Fixture for a base game farmland with soil zones.
     :param base_game_farmland: base game farmland fixture.
@@ -533,7 +534,7 @@ def zoned_farmland(base_game_farmland, soil_zones, db) -> Farmland:
     :param db: database session fixture.
     :return: (Farmland) the farmland with its soil zones set.
     """
-    return FarmlandRepository(db).update(base_game_farmland, soil_zones=soil_zones)
+    return await FarmlandRepository(db).update(base_game_farmland, soil_zones=soil_zones)
 
 
 @pytest.fixture
@@ -555,18 +556,18 @@ def precision_farming_farmland(precision_farming_farmlands) -> Farmland:
 
 
 @pytest.fixture
-def organic_farmland(precision_farming_farmland, db) -> Farmland:
+async def organic_farmland(precision_farming_farmland, db) -> Farmland:
     """
     Fixture marking a precision farming farmland as organic.
     :param precision_farming_farmland: precision farming farmland fixture.
     :param db: database session fixture.
     :return: (Farmland) the farmland, marked organic.
     """
-    return FarmlandRepository(db).update(precision_farming_farmland, organic=True)
+    return await FarmlandRepository(db).update(precision_farming_farmland, organic=True)
 
 
 @pytest.fixture
-def active_season(farms, base_game_farmlands, db) -> Season:
+async def active_season(farms, base_game_farmlands, db) -> Season:
     """
     Fixture for an active season (number 1) on the base game farm, with cards
     for its owned farmlands (numbers 1 and 2; number 3 is unowned and has no card).
@@ -578,7 +579,7 @@ def active_season(farms, base_game_farmlands, db) -> Season:
     season_repository = SeasonRepository(db)
     season_farmland_repository = SeasonFarmlandRepository(db)
 
-    season = season_repository.create(
+    season = await season_repository.create(
         farm_id=farms[0].id,
         number=1,
         status=SeasonStatus.ACTIVE,
@@ -586,14 +587,14 @@ def active_season(farms, base_game_farmlands, db) -> Season:
     )
 
     owned_ids = [farmland.id for farmland in base_game_farmlands if farmland.owned]
-    season_farmland_repository.create_season_cards(season.id, owned_ids)
-    season_farmland_repository.save()
+    await season_farmland_repository.create_season_cards(season.id, owned_ids)
+    await season_farmland_repository.save()
 
     return season
 
 
 @pytest.fixture
-def precision_farming_season(farms, precision_farming_farmlands, db) -> Season:
+async def precision_farming_season(farms, precision_farming_farmlands, db) -> Season:
     """
     Fixture for an active season (number 1) on the precision farming farm, with season
     farmlands for its owned farmlands (numbers 1 and 2; number 3 is unowned and has none).
@@ -605,7 +606,7 @@ def precision_farming_season(farms, precision_farming_farmlands, db) -> Season:
     season_repository = SeasonRepository(db)
     season_farmland_repository = SeasonFarmlandRepository(db)
 
-    season = season_repository.create(
+    season = await season_repository.create(
         farm_id=farms[1].id,
         number=1,
         status=SeasonStatus.ACTIVE,
@@ -613,14 +614,14 @@ def precision_farming_season(farms, precision_farming_farmlands, db) -> Season:
     )
 
     owned_ids = [farmland.id for farmland in precision_farming_farmlands if farmland.owned]
-    season_farmland_repository.create_season_cards(season.id, owned_ids)
-    season_farmland_repository.save()
+    await season_farmland_repository.create_season_cards(season.id, owned_ids)
+    await season_farmland_repository.save()
 
     return season
 
 
 @pytest.fixture
-def planned_seasons(
+async def planned_seasons(
     farms, precision_farming_farmlands, precision_farming_season, db
 ) -> list[Season]:
     """
@@ -638,53 +639,53 @@ def planned_seasons(
     owned_ids = [farmland.id for farmland in precision_farming_farmlands if farmland.owned]
     seasons = []
     for number in (2, 3, 4):
-        season = season_repository.create(
+        season = await season_repository.create(
             farm_id=farms[1].id, number=number, status=SeasonStatus.PLANNED
         )
-        season_farmland_repository.create_season_cards(season.id, owned_ids)
+        await season_farmland_repository.create_season_cards(season.id, owned_ids)
         seasons.append(season)
-    season_farmland_repository.save()
+    await season_farmland_repository.save()
 
     return seasons
 
 
 @pytest.fixture
-def season_cards(active_season, db) -> list[SeasonFarmland]:
+async def season_cards(active_season, db) -> list[SeasonFarmland]:
     """
     Fixture for the season farmland 'cards' on the active season's board.
     :param active_season: active season fixture.
     :param db: database session fixture.
     :return: a list of cards.
     """
-    return SeasonFarmlandRepository(db).get_all_for_season(active_season.id)
+    return await SeasonFarmlandRepository(db).get_all_for_season(active_season.id)
 
 
 @pytest.fixture
-def general_board(farm, db) -> TaskBoard:
+async def general_board(farm, db) -> TaskBoard:
     """
     Fixture for a farm's (already-seeded) 'General' board.
     :param farm: farm fixture.
     :param db: database session fixture.
     :return: (TaskBoard) the general board.
     """
-    boards = TaskBoardService(db).get_boards(farm.id)
+    boards = await TaskBoardService(db).get_boards(farm.id)
     return next(board for board in boards if board.kind == TaskBoardKind.GENERAL)
 
 
 @pytest.fixture
-def fieldwork_board(farm, db) -> TaskBoard:
+async def fieldwork_board(farm, db) -> TaskBoard:
     """
     Fixture for a farm's (already-seeded) 'Fieldwork' board.
     :param farm: farm fixture.
     :param db: database session fixture.
     :return: (TaskBoard) the fieldwork board.
     """
-    boards = TaskBoardService(db).get_boards(farm.id)
+    boards = await TaskBoardService(db).get_boards(farm.id)
     return next(board for board in boards if board.kind == TaskBoardKind.FIELDWORK)
 
 
 @pytest.fixture
-def tasks(farm, general_board, db):
+async def tasks(farm, general_board, db):
     """
     Pytest tasks fixture: 2 tasks in 'To do' and 1 in 'Done' on the farm's
     'General' board.
@@ -693,20 +694,21 @@ def tasks(farm, general_board, db):
     done_column = next(column for column in general_board.columns if column.is_done)
 
     task_service = TaskService(db)
-    task_service.create_task(
+    await task_service.create_task(
         "new task data 1", farm_id=farm.id, board_id=general_board.id, column_id=todo_column.id
     )
-    task_service.create_task(
+    await task_service.create_task(
         "new task data 2", farm_id=farm.id, board_id=general_board.id, column_id=done_column.id
     )
-    task_service.create_task(
+    await task_service.create_task(
         "new task data 3", farm_id=farm.id, board_id=general_board.id, column_id=todo_column.id
     )
+    await db.refresh(farm, ["tasks"])
     return farm.tasks
 
 
 @pytest.fixture
-def wheat(farms, farm_crops, db) -> Crop:
+async def wheat(farms, farm_crops, db) -> Crop:
     """
     Fixture of Wheat, with nitrogen targets, yield potential and seed rates.
     :param farms: farms fixture.
@@ -714,11 +716,11 @@ def wheat(farms, farm_crops, db) -> Crop:
     :param db: database session fixture.
     :return: (Crop) Wheat.
     """
-    return CropRepository(db).get_by_fruit_type(farms[0].id, "WHEAT")
+    return await CropRepository(db).get_by_fruit_type(farms[0].id, "WHEAT")
 
 
 @pytest.fixture
-def barley(farms, farm_crops, db) -> Crop:
+async def barley(farms, farm_crops, db) -> Crop:
     """
     Fixture of Barley, with no nitrogen targets, yield potential or seed rates.
     :param farms: farms fixture.
@@ -726,18 +728,18 @@ def barley(farms, farm_crops, db) -> Crop:
     :param db: database session fixture.
     :return: (Crop) Barley.
     """
-    return CropRepository(db).get_by_fruit_type(farms[0].id, "BARLEY")
+    return await CropRepository(db).get_by_fruit_type(farms[0].id, "BARLEY")
 
 
 @pytest.fixture
-def precision_farming_wheat(farms, db) -> Crop:
+async def precision_farming_wheat(farms, db) -> Crop:
     """
     Fixture of Wheat on the precision farming farm, with nitrogen targets per soil type.
     :param farms: farms fixture.
     :param db: database session fixture.
     :return: (Crop) Wheat.
     """
-    return CropRepository(db).create(
+    return await CropRepository(db).create(
         farm_id=farms[1].id,
         fruit_type="WHEAT",
         name="Wheat",
@@ -754,7 +756,7 @@ def precision_farming_wheat(farms, db) -> Crop:
 
 
 @pytest.fixture
-def oilseed_radish(farms, farm_crops, db) -> Crop:
+async def oilseed_radish(farms, farm_crops, db) -> Crop:
     """
     Fixture of Oilseed Radish, with 0 base yield and no nitrogen targets.
     :param farms: farms fixture.
@@ -762,7 +764,7 @@ def oilseed_radish(farms, farm_crops, db) -> Crop:
     :param db: database session fixture.
     :return: (Crop) Oilseed Radish.
     """
-    return CropRepository(db).get_by_fruit_type(farms[0].id, "OILSEEDRADISH")
+    return await CropRepository(db).get_by_fruit_type(farms[0].id, "OILSEEDRADISH")
 
 
 @pytest.fixture
@@ -794,7 +796,7 @@ def nitrogen_plan(wheat, precision_farming_farmland) -> NitrogenPlanResult:
 
 
 @pytest.fixture
-def limed_season_farmlands(farms, base_game_farmland, wheat, db) -> list[SeasonFarmland]:
+async def limed_season_farmlands(farms, base_game_farmland, wheat, db) -> list[SeasonFarmland]:
     """
     Fixture for four seasons on the base game farm: wheat limed in season 1, wheat in season 2, fallow in season 3, no crop in season 4.
     :param farms: farms fixture.
@@ -814,24 +816,27 @@ def limed_season_farmlands(farms, base_game_farmland, wheat, db) -> list[SeasonF
         (3, None, True),
         (4, None, False),
     ):
-        season = season_repository.create(farm_id=farms[0].id, number=number)
-        season_farmland = season_farmland_repository.create_season_cards(
-            season.id, [base_game_farmland.id]
+        season = await season_repository.create(farm_id=farms[0].id, number=number)
+        season_farmland = (
+            await season_farmland_repository.create_season_cards(season.id, [base_game_farmland.id])
         )[0]
-        season_farmland_repository.update(season_farmland, crop_id=crop_id, fallow=fallow)
+        await season_farmland_repository.update(season_farmland, crop_id=crop_id, fallow=fallow)
         season_farmlands.append(season_farmland)
 
-    event_repository.create_event(season_farmlands[0].id, FieldEventKind.LIMED)
-    event_repository.save()
+    await event_repository.create_event(season_farmlands[0].id, FieldEventKind.LIMED)
+    await event_repository.save()
+
+    for season_farmland in season_farmlands:
+        await season_farmland_repository.refresh(season_farmland, ["events"])
 
     return [
-        season_farmland_repository.get_by_id(season_farmland.id)
+        await season_farmland_repository.get_by_id(season_farmland.id)
         for season_farmland in season_farmlands
     ]
 
 
 @pytest.fixture
-def applied_organic_layer(
+async def applied_organic_layer(
     precision_farming_season, precision_farming_farmland, precision_farming_wheat, db
 ) -> NitrogenLayer:
     """
@@ -844,13 +849,13 @@ def applied_organic_layer(
     :return: (NitrogenLayer) the applied organic layer.
     """
     season_farmland_repository = SeasonFarmlandRepository(db)
-    season_farmland = season_farmland_repository.get_by_season_and_farmland(
+    season_farmland = await season_farmland_repository.get_by_season_and_farmland(
         precision_farming_season.id, precision_farming_farmland.id
     )
-    season_farmland_repository.update(season_farmland, crop_id=precision_farming_wheat.id)
+    await season_farmland_repository.update(season_farmland, crop_id=precision_farming_wheat.id)
 
     nitrogen_service = NitrogenPlanService.from_db(db)
-    nitrogen_service.update(
+    await nitrogen_service.update(
         season_farmland,
         NitrogenPlanUpdate(
             layers=[
@@ -860,8 +865,10 @@ def applied_organic_layer(
         ),
     )
 
-    organic_layer = NitrogenLayerRepository(db).get_all_for_season_farmland(season_farmland.id)[0]
-    nitrogen_service.apply_layer(season_farmland, organic_layer.id, None)
-    SeasonFarmlandEventRepository(db).save()
+    organic_layer = (
+        await NitrogenLayerRepository(db).get_all_for_season_farmland(season_farmland.id)
+    )[0]
+    await nitrogen_service.apply_layer(season_farmland, organic_layer.id, None)
+    await SeasonFarmlandEventRepository(db).save()
 
     return organic_layer

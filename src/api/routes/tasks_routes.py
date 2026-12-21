@@ -62,7 +62,7 @@ async def get_tasks(
     """
 
     task_service = TaskService(db)
-    tasks = task_service.get_tasks(
+    tasks = await task_service.get_tasks(
         farm=current_farm,
         filter_by=filter_by,
         farmland_id=farmland_id,
@@ -87,7 +87,7 @@ async def create_task(db: SessionDep, current_farm: CurrentFarm, task: TaskReque
     """
     task_service = TaskService(db)
     try:
-        new_task = task_service.create_task(**task.model_dump(), farm_id=current_farm.id)
+        new_task = await task_service.create_task(**task.model_dump(), farm_id=current_farm.id)
         return TaskResponse.model_validate(new_task)
     except TaskReferenceNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
@@ -122,7 +122,7 @@ async def update_task(db: SessionDep, task: TaskDep, task_update: TaskUpdate) ->
     task_service = TaskService(db)
 
     try:
-        task_service.update_task(task, **task_update.model_dump(exclude_none=True))
+        await task_service.update_task(task, **task_update.model_dump(exclude_none=True))
     except TaskReferenceNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     except TaskReferenceMismatchError as exc:
@@ -140,7 +140,7 @@ async def delete_task(db: SessionDep, task: TaskDep) -> None:
     :return: 204 No content message.
     """
     task_service = TaskService(db)
-    task_service.delete_task(task)
+    await task_service.delete_task(task)
 
 
 @router.post("/{task_id}/move", status_code=status.HTTP_204_NO_CONTENT)
@@ -164,7 +164,7 @@ async def move_task(
     task_service = TaskService(db)
 
     try:
-        task_service.move_task(task, column_id=move.column_id, position=move.position)
+        await task_service.move_task(task, column_id=move.column_id, position=move.position)
     except TaskReferenceNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     except TaskReferenceMismatchError as exc:

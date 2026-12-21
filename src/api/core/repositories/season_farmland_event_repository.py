@@ -6,7 +6,7 @@ see: base_repository.py to see the base repository to inherit from.
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.constants import FieldEventKind
 from src.api.core.db.models.seasons import SeasonFarmlandEvent
@@ -18,10 +18,12 @@ class SeasonFarmlandEventRepository(Repository[SeasonFarmlandEvent]):
     SeasonFarmlandEvent Repository for interacting with the DB and making queries.
     """
 
-    def __init__(self, db: Session):
+    def __init__(self, db: AsyncSession):
         super().__init__(db, SeasonFarmlandEvent)
 
-    def get_all_for_season_farmland(self, season_farmland_id: UUID) -> list[SeasonFarmlandEvent]:
+    async def get_all_for_season_farmland(
+        self, season_farmland_id: UUID
+    ) -> list[SeasonFarmlandEvent]:
         """
         Get every event recorded against a season farmland.
         :param season_farmland_id: the id of the season farmland.
@@ -30,9 +32,9 @@ class SeasonFarmlandEventRepository(Repository[SeasonFarmlandEvent]):
         stmt = select(SeasonFarmlandEvent).where(
             SeasonFarmlandEvent.season_farmland_id == season_farmland_id
         )
-        return list(self.db.execute(stmt).scalars().all())
+        return list((await self.db.execute(stmt)).scalars().all())
 
-    def get_by_season_farmland_and_kind(
+    async def get_by_season_farmland_and_kind(
         self, season_farmland_id: UUID, kind: FieldEventKind
     ) -> SeasonFarmlandEvent | None:
         """
@@ -45,9 +47,9 @@ class SeasonFarmlandEventRepository(Repository[SeasonFarmlandEvent]):
             SeasonFarmlandEvent.season_farmland_id == season_farmland_id,
             SeasonFarmlandEvent.kind == kind,
         )
-        return self.db.execute(stmt).scalars().first()
+        return (await self.db.execute(stmt)).scalars().first()
 
-    def create_event(
+    async def create_event(
         self, season_farmland_id: UUID, kind: FieldEventKind, payload: dict | None = None
     ) -> SeasonFarmlandEvent:
         """
@@ -57,13 +59,13 @@ class SeasonFarmlandEventRepository(Repository[SeasonFarmlandEvent]):
         :param payload: event-specific data, e.g. a nitrogen application snapshot.
         :return: (SeasonFarmlandEvent) the created event.
         """
-        return self.add(
+        return await self.add(
             SeasonFarmlandEvent(season_farmland_id=season_farmland_id, kind=kind, payload=payload)
         )
 
-    def delete_event(self, event: SeasonFarmlandEvent) -> None:
+    async def delete_event(self, event: SeasonFarmlandEvent) -> None:
         """
         Delete a farmland event.
         :param event: the event to delete.
         """
-        self.db.delete(event)
+        await self.db.delete(event)

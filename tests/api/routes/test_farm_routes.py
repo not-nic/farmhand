@@ -8,6 +8,7 @@ import pytest
 from fastapi import status
 
 from src.api.constants import CropOrigin, FarmTypes, SeasonStatus
+from src.api.core.config import settings
 from src.api.core.repositories import (
     CropRepository,
     FarmlandRepository,
@@ -17,7 +18,6 @@ from src.api.core.repositories import (
     TaskBoardRepository,
 )
 from src.api.exceptions.farmhand_data_api_exceptions import ServiceUnavailableError
-from src.config import settings
 from tests.conftest import UNIT_TESTING_USER
 
 
@@ -121,14 +121,14 @@ class TestFarmRoutes:
         assert result.status_code == status.HTTP_404_NOT_FOUND
         assert result.json() == {"detail": "Farm not found."}
 
-    def test_get_farm_for_a_different_user(self, client, session, farm_repository):
+    async def test_get_farm_for_a_different_user(self, client, session, farm_repository):
         """
         Test that when getting a farm for a different user, it returns a 403 forbidden error.
         :param client: FastAPI test client
         :param session: the user's session
         :param farm_repository: farm repository fixture.
         """
-        farm = farm_repository.create(
+        farm = await farm_repository.create(
             name="farm 1", description="description 1", map_name="map 1", owner_id=uuid4()
         )
 
@@ -139,7 +139,7 @@ class TestFarmRoutes:
             "detail": f"{UNIT_TESTING_USER} does not have access to this farm."
         }
 
-    def test_create_farm_by_map_id_copies_the_map_and_its_farmlands(
+    async def test_create_farm_by_map_id_copies_the_map_and_its_farmlands(
         self,
         client,
         session,
@@ -166,7 +166,7 @@ class TestFarmRoutes:
         assert result.status_code == status.HTTP_201_CREATED
 
         result_json = result.json()
-        expected_farm = farm_repository.get_by_id(UUID(result_json["id"]))
+        expected_farm = await farm_repository.get_by_id(UUID(result_json["id"]))
 
         assert expected_farm.map_name == "custom-map-1"
         assert expected_farm.map_id == 123456
@@ -184,7 +184,7 @@ class TestFarmRoutes:
         assert expected_farm.map_overview_uri == "s3://farmhand/custom-map-1/overview.png"
         assert expected_farm.map_icon_uri == "s3://farmhand/custom-map-1/icon.png"
 
-        farmlands = farmland_repository.get_all_for_farm(expected_farm.id)
+        farmlands = await farmland_repository.get_all_for_farm(expected_farm.id)
         assert len(farmlands) == len(mock_response["farmlands"])
 
         for farmland, expected in zip(
@@ -201,17 +201,17 @@ class TestFarmRoutes:
             assert farmland.base_game_state is not None
 
         # Season 1 is created active, with cards only for starting/owned farmlands.
-        season = season_repository.get_by_number(expected_farm.id, 1)
+        season = await season_repository.get_by_number(expected_farm.id, 1)
         assert season.status == SeasonStatus.ACTIVE
         assert season.started_at is not None
 
-        cards = season_farmland_repository.get_all_for_season(season.id)
+        cards = await season_farmland_repository.get_all_for_season(season.id)
         expected_owned_numbers = {
             farmland["number"] for farmland in mock_response["farmlands"] if farmland["default"]
         }
         assert {card.farmland.number for card in cards} == expected_owned_numbers
 
-    def test_create_farm_copies_the_maps_crops_converting_units(
+    async def test_create_farm_copies_the_maps_crops_converting_units(
         self, client, session, mock_map_response, farm_repository, crop_repository
     ):
         """
@@ -227,7 +227,7 @@ class TestFarmRoutes:
         assert result.status_code == status.HTTP_201_CREATED
 
         farm_id = UUID(result.json()["id"])
-        crops = crop_repository.get_farm_crops(farm_id)
+        crops = await crop_repository.get_farm_crops(farm_id)
 
         assert {crop.fruit_type for crop in crops} == {
             crop["fruit_type"] for crop in mock_response["crops"]
@@ -240,7 +240,7 @@ class TestFarmRoutes:
         assert wheat.color == "#d9c04f"
         assert wheat.root_crop is True
 
-    def test_create_farm_falls_back_to_default_crops_when_map_has_none(
+    async def test_create_farm_falls_back_to_default_crops_when_map_has_none(
         self, client, session, mock_map_response_without_crops, crop_repository
     ):
         """
@@ -254,12 +254,12 @@ class TestFarmRoutes:
         assert result.status_code == status.HTTP_201_CREATED
 
         farm_id = UUID(result.json()["id"])
-        crops = crop_repository.get_farm_crops(farm_id)
+        crops = await crop_repository.get_farm_crops(farm_id)
 
         assert {crop.fruit_type for crop in crops} == {"WHEAT", "ONION"}
         assert {crop.origin for crop in crops} == {CropOrigin.MAP}
 
-    def test_create_farm_leaves_no_farm_row_when_a_step_fails(
+    async def test_create_farm_leaves_no_farm_row_when_a_step_fails(
         self, client, session, mock_map_response, mocker, farm_repository
     ):
         """
@@ -276,15 +276,15 @@ class TestFarmRoutes:
             side_effect=RuntimeError("data-api unavailable"),
         )
 
-        farms_before = len(farm_repository.all())
+        farms_before = len(await farm_repository.all())
         payload = {"map_id": 123456}
 
         with pytest.raises(RuntimeError):
             client.post(self.url, json=payload)
 
-        assert len(farm_repository.all()) == farms_before
+        assert len(await farm_repository.all()) == farms_before
 
-    def test_create_farm_has_no_boards(self, client, session, mock_map_response, db):
+    async def test_create_farm_has_no_boards(self, client, session, mock_map_response, db):
         """
         Test that a newly created farm has no boards: board templates/layouts
         live in the frontend, not the backend.
@@ -295,9 +295,9 @@ class TestFarmRoutes:
         assert result.status_code == status.HTTP_201_CREATED
 
         farm_id = UUID(result.json()["id"])
-        assert TaskBoardRepository(db).get_all_for_farm(farm_id) == []
+        assert await TaskBoardRepository(db).get_all_for_farm(farm_id) == []
 
-    def test_create_farm_with_custom_name_and_description(
+    async def test_create_farm_with_custom_name_and_description(
         self, client, session, mock_map_response, farm_repository
     ):
         """
@@ -318,12 +318,12 @@ class TestFarmRoutes:
         assert result.status_code == status.HTTP_201_CREATED
 
         result_json = result.json()
-        expected_farm = farm_repository.get_by_id(UUID(result_json["id"]))
+        expected_farm = await farm_repository.get_by_id(UUID(result_json["id"]))
 
         assert expected_farm.name == "My Lovely Farm"
         assert expected_farm.description == "A farm I made up."
 
-    def test_create_precision_farming_farm_creates_no_work_state(
+    async def test_create_precision_farming_farm_creates_no_work_state(
         self, client, session, mock_map_response, farm_repository, farmland_repository
     ):
         """
@@ -340,8 +340,8 @@ class TestFarmRoutes:
         result = client.post(self.url, json=payload)
         assert result.status_code == status.HTTP_201_CREATED
 
-        expected_farm = farm_repository.get_by_id(UUID(result.json()["id"]))
-        farmlands = farmland_repository.get_all_for_farm(expected_farm.id)
+        expected_farm = await farm_repository.get_by_id(UUID(result.json()["id"]))
+        farmlands = await farmland_repository.get_all_for_farm(expected_farm.id)
 
         assert len(farmlands) == 3
         for farmland in farmlands:
@@ -378,7 +378,7 @@ class TestFarmRoutes:
         result = client.post(self.url, json=payload)
         assert result.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
 
-    def test_update_farm(self, client, session, user_id, farm_repository):
+    async def test_update_farm(self, client, session, user_id, farm_repository):
         """
         Test updating a value in a farm record
         :param client: FastAPI test client
@@ -386,7 +386,7 @@ class TestFarmRoutes:
         :param user_id: the id of the unit test user
         """
 
-        expected_farm = farm_repository.create(
+        expected_farm = await farm_repository.create(
             name="Old farm name",
             description="test description",
             map_name="test map",
@@ -398,7 +398,7 @@ class TestFarmRoutes:
         result = client.patch(f"{self.url}/{expected_farm.id}", json=payload)
         assert result.status_code == status.HTTP_204_NO_CONTENT
 
-    def test_delete_farm(self, client, session, user_id, farm_repository):
+    async def test_delete_farm(self, client, session, user_id, farm_repository):
         """
         Test deleting a farm record
         :param client: FastAPI test client
@@ -406,7 +406,7 @@ class TestFarmRoutes:
         :param user_id: the id of the unit test user
         """
 
-        expected_farm = farm_repository.create(
+        expected_farm = await farm_repository.create(
             name="test name", description="test description", map_name="test map", owner_id=user_id
         )
 
@@ -447,11 +447,13 @@ class TestFarmRoutes:
         )
         assert metrics["active_season_number"] == active_season.number
 
-    def test_get_farm_metrics_for_a_different_users_farm(self, client, session, farm_repository):
+    async def test_get_farm_metrics_for_a_different_users_farm(
+        self, client, session, farm_repository
+    ):
         """
         Test that getting metrics for a farm owned by a different user returns a 403.
         """
-        other_farm = farm_repository.create(
+        other_farm = await farm_repository.create(
             name="someone else's farm",
             description="description",
             map_name="map",
@@ -540,7 +542,7 @@ class TestFarmRoutes:
         assert result.status_code == status.HTTP_200_OK
         assert result.json()["entries"] == []
 
-    def test_get_crop_history_uses_the_combined_field_size(
+    async def test_get_crop_history_uses_the_combined_field_size(
         self,
         client,
         session,
@@ -557,7 +559,7 @@ class TestFarmRoutes:
         farm_id = farms[0].id
         main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
         member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
-        farmland_repository.update(member, combined_into_id=main.id)
+        await farmland_repository.update(member, combined_into_id=main.id)
 
         client.put(
             f"{self.url}/{farm_id}/seasons/{active_season.number}/farmlands/{main.number}",
@@ -583,13 +585,13 @@ class TestFarmRoutes:
         assert result.status_code == status.HTTP_200_OK
         assert result.json() == {"seasons": [], "entries": []}
 
-    def test_get_crop_history_for_a_different_users_farm_returns_403(
+    async def test_get_crop_history_for_a_different_users_farm_returns_403(
         self, client, session, farm_repository
     ):
         """
         Test that getting crop history for a farm owned by a different user returns a 403.
         """
-        other_farm = farm_repository.create(
+        other_farm = await farm_repository.create(
             name="someone else's farm",
             description="description",
             map_name="map",

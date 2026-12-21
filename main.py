@@ -10,11 +10,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.middleware.sessions import SessionMiddleware
 
+from src.api.core.config import settings
 from src.api.core.logger import logger
 from src.api.fixtures.fixtures import Fixtures
 from src.api.routes import api_router
 from src.api.utils import format_pydantic_errors
-from src.config import settings
 
 
 @asynccontextmanager
@@ -24,7 +24,7 @@ async def lifespan(app: FastAPI):
     of an application.
     :param app: the FastAPI application instance
     """
-    Fixtures.create_service_user()
+    await Fixtures.create_service_user()
     yield  # Continue running the app
 
 

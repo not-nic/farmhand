@@ -5,7 +5,7 @@ farmhand service.
 
 from uuid import UUID
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.core.db.models import Farm, Task
 from src.api.core.logger import logger
@@ -27,7 +27,7 @@ class TaskService:
     Task Service Class for creating, retrieving and managing users tasks.
     """
 
-    def __init__(self, db: Session):
+    def __init__(self, db: AsyncSession):
         self.MAX_TASK_LENGTH = 280
         self.db = db
         self.task_repository = TaskRepository(db)
@@ -36,7 +36,7 @@ class TaskService:
         self.task_board_repository = TaskBoardRepository(db)
         self.task_column_repository = TaskColumnRepository(db)
 
-    def get_tasks(
+    async def get_tasks(
         self,
         farm: Farm,
         filter_by: str | None = "",
@@ -62,7 +62,7 @@ class TaskService:
 
         completed = {"complete": True, "incomplete": False}.get(filter_by.lower())
 
-        return self.task_repository.get_tasks(
+        return await self.task_repository.get_tasks(
             farm_id=farm.id,
             board_id=board_id,
             farmland_id=farmland_id,
@@ -70,7 +70,7 @@ class TaskService:
             completed=completed,
         )
 
-    def create_task(
+    async def create_task(
         self,
         content: str,
         farm_id: UUID,
@@ -96,7 +96,7 @@ class TaskService:
         logger.info("[Task Service]: Creating new task for farm: '%s'...", farm_id)
 
         self._check_task_length(content)
-        self._validate_references(
+        await self._validate_references(
             farm_id,
             farmland_id=farmland_id,
             season_id=season_id,
@@ -105,14 +105,14 @@ class TaskService:
         )
 
         if column_id is None:
-            columns = self.task_column_repository.get_all_for_board(board_id)
+            columns = await self.task_column_repository.get_all_for_board(board_id)
             if not columns:
                 raise ValueError(f"Board '{board_id}' has no columns.")
             column_id = columns[0].id
 
-        position = self.task_repository.get_max_position(column_id) + 1
+        position = await self.task_repository.get_max_position(column_id) + 1
 
-        return self.task_repository.create(
+        return await self.task_repository.create(
             content=content,
             farm_id=farm_id,
             board_id=board_id,
@@ -122,24 +122,24 @@ class TaskService:
             season_id=season_id,
         )
 
-    def get_task_by_id(self, task_id: UUID) -> Task | None:
+    async def get_task_by_id(self, task_id: UUID) -> Task | None:
         """
         Get a Task by its UUID.
         :param task_id: (uuid) the ID of the task.
         :return: (Task) if it exists.
         """
         logger.info("[Task Service]: Getting Task: '%s'", task_id)
-        return self.task_repository.get_by_id(task_id)
+        return await self.task_repository.get_by_id(task_id)
 
-    def delete_task(self, task: Task) -> None:
+    async def delete_task(self, task: Task) -> None:
         """
         Delete a task by its UUID.
         :param task: (uuid) the Task object.
         """
         logger.info("[Task Service]: Deleting Task: '%s'", task.id)
-        self.task_repository.delete(task)
+        await self.task_repository.delete(task)
 
-    def update_task(
+    async def update_task(
         self,
         task: Task,
         content: str | None = None,
@@ -159,17 +159,17 @@ class TaskService:
             self._check_task_length(content)
             update_fields["content"] = content
         if farmland_id is not None:
-            self._validate_references(task.farm_id, farmland_id=farmland_id)
+            await self._validate_references(task.farm_id, farmland_id=farmland_id)
             update_fields["farmland_id"] = farmland_id
         if season_id is not None:
-            self._validate_references(task.farm_id, season_id=season_id)
+            await self._validate_references(task.farm_id, season_id=season_id)
             update_fields["season_id"] = season_id
 
         if update_fields:
             logger.info("[Task Service]: Updating Task: '%s' with new content or status.", task.id)
-            self.task_repository.update(obj=task, **update_fields)
+            await self.task_repository.update(obj=task, **update_fields)
 
-    def move_task(self, task: Task, column_id: UUID, position: int) -> None:
+    async def move_task(self, task: Task, column_id: UUID, position: int) -> None:
         """
         Move a task to a column and position, renumbering positions in both
         the source and target columns.
@@ -180,7 +180,7 @@ class TaskService:
         :raises: TaskReferenceMismatchError if the column doesn't belong to the
         task's board.
         """
-        target_column = self.task_column_repository.get_by_id(column_id)
+        target_column = await self.task_column_repository.get_by_id(column_id)
         if not target_column:
             raise TaskReferenceNotFoundError(f"Column '{column_id}' not found.")
         if target_column.board_id != task.board_id:
@@ -191,23 +191,25 @@ class TaskService:
         if task.column_id != column_id:
             source_tasks = [
                 other
-                for other in self.task_repository.get_all_for_column(task.column_id)
+                for other in await self.task_repository.get_all_for_column(task.column_id)
                 if other.id != task.id
             ]
             for new_position, other_task in enumerate(source_tasks):
-                self.task_repository.update(other_task, position=new_position)
+                await self.task_repository.update(other_task, position=new_position)
 
         target_tasks = [
             other
-            for other in self.task_repository.get_all_for_column(column_id)
+            for other in await self.task_repository.get_all_for_column(column_id)
             if other.id != task.id
         ]
         target_tasks.insert(max(0, min(position, len(target_tasks))), task)
 
         for new_position, ordered_task in enumerate(target_tasks):
-            self.task_repository.update(ordered_task, column_id=column_id, position=new_position)
+            await self.task_repository.update(
+                ordered_task, column_id=column_id, position=new_position
+            )
 
-    def _validate_references(
+    async def _validate_references(
         self,
         farm_id: UUID,
         farmland_id: UUID | None = None,
@@ -227,7 +229,7 @@ class TaskService:
         :raises: TaskReferenceMismatchError if it exists but belongs elsewhere.
         """
         if farmland_id is not None:
-            farmland = self.farmland_repository.get_by_id(farmland_id)
+            farmland = await self.farmland_repository.get_by_id(farmland_id)
             if not farmland:
                 raise TaskReferenceNotFoundError(f"Farmland '{farmland_id}' not found.")
             if farmland.farm_id != farm_id:
@@ -240,7 +242,7 @@ class TaskService:
                 )
 
         if season_id is not None:
-            season = self.season_repository.get_by_id(season_id)
+            season = await self.season_repository.get_by_id(season_id)
             if not season:
                 raise TaskReferenceNotFoundError(f"Season '{season_id}' not found.")
             if season.farm_id != farm_id:
@@ -249,7 +251,7 @@ class TaskService:
                 )
 
         if board_id is not None:
-            board = self.task_board_repository.get_by_id(board_id)
+            board = await self.task_board_repository.get_by_id(board_id)
             if not board:
                 raise TaskReferenceNotFoundError(f"Board '{board_id}' not found.")
             if board.farm_id != farm_id:
@@ -258,7 +260,7 @@ class TaskService:
                 )
 
         if column_id is not None:
-            column = self.task_column_repository.get_by_id(column_id)
+            column = await self.task_column_repository.get_by_id(column_id)
             if not column:
                 raise TaskReferenceNotFoundError(f"Column '{column_id}' not found.")
             if board_id is not None and column.board_id != board_id:

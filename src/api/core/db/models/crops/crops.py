@@ -54,7 +54,7 @@ class Crop(SqlAlchemyBase):
     farm_id: Mapped[UUID] = mapped_column(
         UUID, ForeignKey("farms.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    farm: Mapped[Farm] = relationship("Farm", back_populates="crops")
+    farm: Mapped[Farm] = relationship("Farm", back_populates="crops", lazy="selectin")
 
     fruit_type: Mapped[str] = mapped_column(String(100), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)

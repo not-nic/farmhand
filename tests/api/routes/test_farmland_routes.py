@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 
 from src.api.constants import SeasonStatus
+from src.api.core.config import settings
 from src.api.core.repositories import (
     FarmlandRepository,
     FarmRepository,
@@ -19,7 +20,6 @@ from src.api.core.repositories import (
 )
 from src.api.services.farmland_service import FarmlandService
 from src.api.services.tasks_service import TaskService
-from src.config import settings
 from tests.conftest import UNIT_TESTING_USER
 
 
@@ -81,7 +81,7 @@ class TestFarmlandRoutes:
         return FarmlandRepository(db)
 
     @pytest.fixture
-    def planned_season(self, farm, active_season, db):
+    async def planned_season(self, farm, active_season, db):
         """
         Planned season (number 2) fixture, created with no cards.
         :param farm: farm fixture.
@@ -89,10 +89,12 @@ class TestFarmlandRoutes:
         :param db: database session fixture.
         :return: the planned season.
         """
-        return SeasonRepository(db).create(farm_id=farm.id, number=2, status=SeasonStatus.PLANNED)
+        return await SeasonRepository(db).create(
+            farm_id=farm.id, number=2, status=SeasonStatus.PLANNED
+        )
 
     @pytest.fixture
-    def fourth_farmland(self, farm, base_game_farmlands, farmland_repository):
+    async def fourth_farmland(self, farm, base_game_farmlands, farmland_repository):
         """
         An extra owned farmland (number 4, 5ha, no soil data) fixture.
         :param farm: farm fixture.
@@ -100,7 +102,7 @@ class TestFarmlandRoutes:
         :param farmland_repository: farmland repository fixture.
         :return: the extra farmland.
         """
-        return farmland_repository.create(
+        return await farmland_repository.create(
             farm_id=farm.id, number=4, size_ha=Decimal("5.0"), owned=True, soil_types=None
         )
 
@@ -192,13 +194,13 @@ class TestFarmlandRoutes:
         assert result.status_code == status.HTTP_404_NOT_FOUND
         assert result.json() == {"detail": "Farmland not found."}
 
-    def test_get_farmland_for_a_different_users_farm(self, client, farm_repository):
+    async def test_get_farmland_for_a_different_users_farm(self, client, farm_repository):
         """
         Test that a 403 is returned when the farm belongs to a different user.
         :param client: (TestClient) FastAPI test client.
         :param farm_repository: (FarmRepository) farm repository fixture.
         """
-        other_farm = farm_repository.create(
+        other_farm = await farm_repository.create(
             name="someone else's farm", description="description", map_name="map", owner_id=uuid4()
         )
 
@@ -262,7 +264,7 @@ class TestFarmlandRoutes:
 
         assert result.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
 
-    def test_patch_type_removes_and_re_adds_cards(
+    async def test_patch_type_removes_and_re_adds_cards(
         self, client, farm, base_game_farmland, active_season, season_farmland_repository
     ):
         """
@@ -276,18 +278,18 @@ class TestFarmlandRoutes:
         url = self.farmland_url(farm.id, base_game_farmland.number)
 
         client.patch(url, json={"type": "meadow"})
-        removed = season_farmland_repository.get_by_season_and_farmland(
+        removed = await season_farmland_repository.get_by_season_and_farmland(
             active_season.id, base_game_farmland.id
         )
         client.patch(url, json={"type": "field"})
-        re_added = season_farmland_repository.get_by_season_and_farmland(
+        re_added = await season_farmland_repository.get_by_season_and_farmland(
             active_season.id, base_game_farmland.id
         )
 
         assert removed is None
         assert re_added is not None
 
-    def test_patch_type_on_a_member_farmland_creates_no_card(
+    async def test_patch_type_on_a_member_farmland_creates_no_card(
         self, client, farm, base_game_farmlands, active_season, season_farmland_repository
     ):
         """
@@ -304,10 +306,12 @@ class TestFarmlandRoutes:
 
         client.patch(self.farmland_url(farm.id, member.number), json={"type": "field"})
 
-        card = season_farmland_repository.get_by_season_and_farmland(active_season.id, member.id)
+        card = await season_farmland_repository.get_by_season_and_farmland(
+            active_season.id, member.id
+        )
         assert card is None
 
-    def test_purchase_unowned_farmland(
+    async def test_purchase_unowned_farmland(
         self,
         client,
         farm,
@@ -333,9 +337,11 @@ class TestFarmlandRoutes:
         assert result.status_code == status.HTTP_204_NO_CONTENT
         assert client.get(url).json()["owned"] is True
         for season in (active_season, planned_season):
-            assert season_farmland_repository.get_by_season_and_farmland(season.id, unowned.id)
+            assert await season_farmland_repository.get_by_season_and_farmland(
+                season.id, unowned.id
+            )
 
-    def test_purchase_a_marked_farmland_creates_no_card(
+    async def test_purchase_a_marked_farmland_creates_no_card(
         self, client, farm, base_game_farmlands, active_season, season_farmland_repository
     ):
         """
@@ -352,10 +358,12 @@ class TestFarmlandRoutes:
 
         client.post(f"{url}/purchase")
 
-        card = season_farmland_repository.get_by_season_and_farmland(active_season.id, unowned.id)
+        card = await season_farmland_repository.get_by_season_and_farmland(
+            active_season.id, unowned.id
+        )
         assert card is None
 
-    def test_purchase_farmland_does_not_duplicate_an_existing_card(
+    async def test_purchase_farmland_does_not_duplicate_an_existing_card(
         self, client, farm, base_game_farmlands, active_season, season_farmland_repository
     ):
         """
@@ -367,16 +375,20 @@ class TestFarmlandRoutes:
         :param season_farmland_repository: (SeasonFarmlandRepository) season farmland repository.
         """
         *_, unowned = base_game_farmlands
-        existing_card_id = season_farmland_repository.create(
-            season_id=active_season.id, farmland_id=unowned.id, notes="kept from before"
+        existing_card_id = (
+            await season_farmland_repository.create(
+                season_id=active_season.id, farmland_id=unowned.id, notes="kept from before"
+            )
         ).id
 
         client.post(self.farmland_url(farm.id, unowned.number, "purchase"))
 
-        card = season_farmland_repository.get_by_season_and_farmland(active_season.id, unowned.id)
+        card = await season_farmland_repository.get_by_season_and_farmland(
+            active_season.id, unowned.id
+        )
         assert card.id == existing_card_id
 
-    def test_sell_owned_farmland(
+    async def test_sell_owned_farmland(
         self,
         client,
         farm,
@@ -395,22 +407,22 @@ class TestFarmlandRoutes:
         :param season_farmland_repository: (SeasonFarmlandRepository) season farmland repository.
         """
         url = self.farmland_url(farm.id, base_game_farmland.number)
-        season_farmland_repository.create(
+        await season_farmland_repository.create(
             season_id=planned_season.id, farmland_id=base_game_farmland.id
         )
-        active_card = season_farmland_repository.get_by_season_and_farmland(
+        active_card = await season_farmland_repository.get_by_season_and_farmland(
             active_season.id, base_game_farmland.id
         )
-        season_farmland_repository.update(active_card, notes="Sown already.")
+        await season_farmland_repository.update(active_card, notes="Sown already.")
 
         result = client.post(f"{url}/sell")
 
         assert result.status_code == status.HTTP_204_NO_CONTENT
         assert client.get(url).json()["owned"] is False
-        assert season_farmland_repository.get_by_season_and_farmland(
+        assert await season_farmland_repository.get_by_season_and_farmland(
             active_season.id, base_game_farmland.id
         )
-        assert not season_farmland_repository.get_by_season_and_farmland(
+        assert not await season_farmland_repository.get_by_season_and_farmland(
             planned_season.id, base_game_farmland.id
         )
 
@@ -489,7 +501,7 @@ class TestFarmlandRoutes:
         assert result.status_code == status.HTTP_200_OK
         assert result.json() == []
 
-    def test_combine_farmlands(
+    async def test_combine_farmlands(
         self,
         client,
         db,
@@ -512,9 +524,9 @@ class TestFarmlandRoutes:
         :param general_board: (TaskBoard) general task board fixture.
         """
         main, member, _ = base_game_farmlands
-        season_farmland_repository.create(season_id=planned_season.id, farmland_id=member.id)
+        await season_farmland_repository.create(season_id=planned_season.id, farmland_id=member.id)
         todo_column = next(column for column in general_board.columns if not column.is_done)
-        task = TaskService(db).create_task(
+        task = await TaskService(db).create_task(
             "Spray the member field",
             farm_id=farm.id,
             board_id=general_board.id,
@@ -526,14 +538,16 @@ class TestFarmlandRoutes:
 
         assert result.status_code == status.HTTP_200_OK
         assert result.json()["member_numbers"] == [member.number]
-        db.refresh(member)
-        db.refresh(task)
+        await db.refresh(member)
+        await db.refresh(task)
         assert member.combined_into_id == main.id
         assert task.farmland_id == main.id
         for season in (active_season, planned_season):
-            assert not season_farmland_repository.get_by_season_and_farmland(season.id, member.id)
+            assert not await season_farmland_repository.get_by_season_and_farmland(
+                season.id, member.id
+            )
 
-    def test_combine_farmlands_keeps_completed_cards(
+    async def test_combine_farmlands_keeps_completed_cards(
         self, client, farm, base_game_farmlands, season_farmland_repository, db
     ):
         """
@@ -545,14 +559,18 @@ class TestFarmlandRoutes:
         :param db: (Session) database session fixture.
         """
         main, member, _ = base_game_farmlands
-        completed_season = SeasonRepository(db).create(
+        completed_season = await SeasonRepository(db).create(
             farm_id=farm.id, number=0, status=SeasonStatus.COMPLETED
         )
-        season_farmland_repository.create(season_id=completed_season.id, farmland_id=member.id)
+        await season_farmland_repository.create(
+            season_id=completed_season.id, farmland_id=member.id
+        )
 
         self.combine(client, farm.id, main.number, [member.number])
 
-        assert season_farmland_repository.get_by_season_and_farmland(completed_season.id, member.id)
+        assert await season_farmland_repository.get_by_season_and_farmland(
+            completed_season.id, member.id
+        )
 
     def test_combine_farmlands_adds_to_an_existing_group(
         self, client, farm, base_game_farmlands, fourth_farmland
@@ -622,7 +640,7 @@ class TestFarmlandRoutes:
 
         assert result.status_code == status.HTTP_404_NOT_FOUND
 
-    def test_uncombine_a_member_creates_fresh_cards(
+    async def test_uncombine_a_member_creates_fresh_cards(
         self,
         client,
         farm,
@@ -651,7 +669,7 @@ class TestFarmlandRoutes:
         assert result.status_code == status.HTTP_200_OK
         assert result.json()["member_numbers"] == []
         for season in (active_season, planned_season):
-            assert season_farmland_repository.get_by_season_and_farmland(season.id, member.id)
+            assert await season_farmland_repository.get_by_season_and_farmland(season.id, member.id)
 
     def test_uncombine_with_no_body_splits_the_whole_group(
         self, client, farm, base_game_farmlands, fourth_farmland
@@ -714,7 +732,7 @@ class TestFarmlandRoutes:
         assert member["field_size_ha"] == pytest.approx(20.0)
         assert "field_outline" not in unowned
 
-    def test_field_soil_types_are_weighted_by_area(
+    async def test_field_soil_types_are_weighted_by_area(
         self, farm, base_game_farmlands, fourth_farmland, farmland_repository
     ):
         """
@@ -725,17 +743,18 @@ class TestFarmlandRoutes:
         :param farmland_repository: (FarmlandRepository) farmland repository fixture.
         """
         main, member, _ = base_game_farmlands
-        farmland_repository.update(member, combined_into_id=main.id)
-        farmland_repository.update(fourth_farmland, combined_into_id=main.id)
+        await farmland_repository.update(member, combined_into_id=main.id)
+        await farmland_repository.update(fourth_farmland, combined_into_id=main.id)
 
-        main = farmland_repository.get_farmland_by_number(main.number, farm.id)
+        await farmland_repository.refresh(main, ["members"])
+        main = await farmland_repository.get_farmland_by_number(main.number, farm.id)
 
         assert main.field_size_ha == pytest.approx(40.0)
         assert main.field_soil_types == pytest.approx(
             {"loam": 100 * 15 / 35, "sandy_loam": 100 * 20 / 35}
         )
 
-    def test_field_soil_zones_merge_members_per_soil_type(
+    async def test_field_soil_zones_merge_members_per_soil_type(
         self, farm, zoned_farmland, soil_zones, base_game_farmlands, farmland_repository
     ):
         """
@@ -748,33 +767,36 @@ class TestFarmlandRoutes:
         """
         member = base_game_farmlands[1]
         member_polygon = [[10, 10], [20, 10], [20, 20]]
-        farmland_repository.update(
+        await farmland_repository.update(
             member,
             combined_into_id=zoned_farmland.id,
             soil_zones={"loam": [member_polygon], "silty_clay": [member_polygon]},
         )
 
-        main = farmland_repository.get_farmland_by_number(zoned_farmland.number, farm.id)
+        await farmland_repository.refresh(zoned_farmland, ["members"])
+        main = await farmland_repository.get_farmland_by_number(zoned_farmland.number, farm.id)
 
         assert main.field_soil_zones == {
             "loam": [*soil_zones["loam"], member_polygon],
             "silty_clay": [member_polygon],
         }
 
-    def test_field_soil_types_is_none_when_group_has_no_soil_data(self, farm, farmland_repository):
+    async def test_field_soil_types_is_none_when_group_has_no_soil_data(
+        self, farm, farmland_repository
+    ):
         """
         Test that a combined field's soil split is None when none of its farmlands have soil data.
         :param farm: (Farm) base game farm fixture.
         :param farmland_repository: (FarmlandRepository) farmland repository fixture.
         """
-        main = farmland_repository.create(
+        main = await farmland_repository.create(
             farm_id=farm.id, number=101, size_ha=Decimal("10.0"), owned=True, soil_types=None
         )
-        member = farmland_repository.create(
+        member = await farmland_repository.create(
             farm_id=farm.id, number=102, size_ha=Decimal("5.0"), owned=True, soil_types=None
         )
-        farmland_repository.update(member, combined_into_id=main.id)
+        await farmland_repository.update(member, combined_into_id=main.id)
 
-        main = farmland_repository.get_farmland_by_number(main.number, farm.id)
+        main = await farmland_repository.get_farmland_by_number(main.number, farm.id)
 
         assert main.field_soil_types is None

@@ -7,11 +7,11 @@ import httpx2
 from fastapi import status
 from httpx2 import ConnectError, RequestError, Response
 
+from src.api.core.config import settings
 from src.api.core.logger import logger
 from src.api.core.schema.crops import DefaultCropModel
 from src.api.core.schema.maps.maps import AssetResolveResponse, MapModel, MapPreviewsResponse
 from src.api.exceptions.farmhand_data_api_exceptions import ServiceUnavailableError
-from src.config import settings
 
 
 class DataApiService:

@@ -7,11 +7,11 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import status
 
+from src.api.core.config import settings
 from src.api.core.repositories import FarmlandRepository
 from src.api.core.schema.tasks.tasks import TaskResponse, TasksResponse
 from src.api.services.task_board_service import TaskBoardService
 from src.api.services.tasks_service import TaskService
-from src.config import settings
 
 
 @pytest.mark.usefixtures("client", "session")
@@ -54,7 +54,7 @@ class TestTaskRoutes:
         return f"{settings.API_V1_STR}/farms/{farm_id}/tasks{task_id_path}{suffix}{query}"
 
     @pytest.mark.parametrize("filter", ["none", "complete", "incomplete"])
-    def test_get_tasks_by_filters(self, db, client, session, farm, tasks, filter):
+    async def test_get_tasks_by_filters(self, db, client, session, farm, tasks, filter):
         """
         Test that tasks can be retrieved from the endpoint and filtered.
         :param client: FastAPI test client
@@ -63,7 +63,7 @@ class TestTaskRoutes:
         :param filter: Filter parameter.
         """
         task_service = TaskService(db)
-        expected_tasks = task_service.get_tasks(farm, filter_by=filter)
+        expected_tasks = await task_service.get_tasks(farm, filter_by=filter)
         result = client.get(self.task_url(farm_id=farm.id, filter_by=filter))
 
         expected_task_json = TasksResponse(
@@ -75,7 +75,7 @@ class TestTaskRoutes:
         assert result.json()["count"] == len(expected_tasks)
         assert result.json() == expected_task_json
 
-    def test_create_task(self, db, client, session, farm, general_board):
+    async def test_create_task(self, db, client, session, farm, general_board):
         """
         Test that a POST request to the task endpoint creates a new task.
         :param client: FastAPI test client
@@ -87,7 +87,7 @@ class TestTaskRoutes:
         result = client.post(self.task_url(farm_id=farm.id), json=payload)
 
         task_service = TaskService(db)
-        task = task_service.get_task_by_id(UUID(result.json()["id"]))
+        task = await task_service.get_task_by_id(UUID(result.json()["id"]))
 
         expected_task_json = TaskResponse.model_validate(task).model_dump(mode="json")
 
@@ -140,13 +140,13 @@ class TestTaskRoutes:
         result = client.post(self.task_url(farm_id=farm.id), json=payload)
         assert result.status_code == status.HTTP_404_NOT_FOUND
 
-    def test_create_task_with_a_board_from_a_different_farm_returns_422(
+    async def test_create_task_with_a_board_from_a_different_farm_returns_422(
         self, client, session, farm, farms, db
     ):
         """
         Test that creating a task with a board belonging to a different farm returns a 422.
         """
-        other_board = TaskBoardService(db).get_boards(farms[1].id)[0]
+        other_board = (await TaskBoardService(db).get_boards(farms[1].id))[0]
         payload = {"content": "Some task content", "board_id": str(other_board.id)}
 
         result = client.post(self.task_url(farm_id=farm.id), json=payload)
@@ -374,7 +374,7 @@ class TestTaskRoutes:
         )
         assert result.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
 
-    def test_create_task_with_a_member_farmland_id_returns_422(
+    async def test_create_task_with_a_member_farmland_id_returns_422(
         self, client, session, farm, general_board, base_game_farmlands, farmland_repository
     ):
         """
@@ -383,7 +383,7 @@ class TestTaskRoutes:
         """
         main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
         member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
-        farmland_repository.update(member, combined_into_id=main.id)
+        await farmland_repository.update(member, combined_into_id=main.id)
 
         payload = {
             "content": "Spray the member field",
@@ -394,7 +394,7 @@ class TestTaskRoutes:
         result = client.post(self.task_url(farm_id=farm.id), json=payload)
         assert result.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
 
-    def test_update_task_with_a_member_farmland_id_returns_422(
+    async def test_update_task_with_a_member_farmland_id_returns_422(
         self, client, session, farm, tasks, base_game_farmlands, farmland_repository
     ):
         """
@@ -403,7 +403,7 @@ class TestTaskRoutes:
         """
         main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
         member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
-        farmland_repository.update(member, combined_into_id=main.id)
+        await farmland_repository.update(member, combined_into_id=main.id)
 
         task_id = tasks[0].id
         payload = {"farmland_id": str(member.id)}

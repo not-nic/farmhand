@@ -37,14 +37,14 @@ class TaskColumn(SqlAlchemyBase):
     board_id: Mapped[UUID] = mapped_column(
         UUID, ForeignKey("task_boards.id", ondelete="CASCADE"), nullable=False
     )
-    board: Mapped[TaskBoard] = relationship("TaskBoard", back_populates="columns")
+    board: Mapped[TaskBoard] = relationship("TaskBoard", back_populates="columns", lazy="raise")
 
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     is_done: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     tasks: Mapped[list[Task]] = relationship(
-        "Task", back_populates="column", order_by="Task.position"
+        "Task", back_populates="column", order_by="Task.position", lazy="raise"
     )
 
     def __repr__(self):

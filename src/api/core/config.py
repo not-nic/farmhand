@@ -5,7 +5,7 @@ Module containing the config / settings for the Farmhand Application.
 import os
 from datetime import timedelta
 
-from pydantic import computed_field
+from pydantic import PostgresDsn, computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -53,11 +53,16 @@ class Settings(BaseSettingsConfig):
     GITHUB_CLIENT_SECRET: str
     GITHUB_OAUTH_CALLBACK_URL: str
 
-    @computed_field(return_type=str)
-    def DATABASE_URL(self) -> str:
-        return (
-            f"postgresql+psycopg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
-            f"@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def DATABASE_URL(self) -> PostgresDsn:
+        return PostgresDsn.build(
+            scheme="postgresql+psycopg",
+            username=self.POSTGRES_USER,
+            password=self.POSTGRES_PASSWORD,
+            host=self.POSTGRES_HOST,
+            port=self.POSTGRES_PORT,
+            path=self.POSTGRES_DB,
         )
 
 
@@ -75,7 +80,7 @@ class TestSettings(BaseSettingsConfig):
     JWT_SECRET_KEY: str = "unit-testing"
     FRONTEND_REDIRECT_URL: str = "/docs"
 
-    DATABASE_URL: str = "sqlite:///./instance/testdb.sqlite"
+    DATABASE_URL: str = "sqlite+aiosqlite:///./instance/testdb.sqlite"
 
 
 def get_settings() -> BaseSettingsConfig:

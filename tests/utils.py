@@ -5,14 +5,14 @@ Utils for pytest unit tests.
 import os.path
 from uuid import UUID
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.constants import TaskBoardKind
 from src.api.core.schema.tasks.boards import TaskColumnRequest
 from src.api.services.task_board_service import TaskBoardService
 
 
-def seed_default_boards(db: Session, farm_id: UUID) -> None:
+async def seed_default_boards(db: AsyncSession, farm_id: UUID) -> None:
     """
     Create a 'General' and 'Fieldwork' board (with columns) for a test farm,
     standing in for the board templates the frontend now creates boards from.
@@ -20,7 +20,7 @@ def seed_default_boards(db: Session, farm_id: UUID) -> None:
     :param farm_id: the id of the farm to seed boards for.
     """
     service = TaskBoardService(db)
-    service.create_board(
+    await service.create_board(
         farm_id=farm_id,
         name="General",
         kind=TaskBoardKind.GENERAL,
@@ -30,7 +30,7 @@ def seed_default_boards(db: Session, farm_id: UUID) -> None:
             TaskColumnRequest(name="Done", is_done=True),
         ],
     )
-    service.create_board(
+    await service.create_board(
         farm_id=farm_id,
         name="Fieldwork",
         kind=TaskBoardKind.FIELDWORK,

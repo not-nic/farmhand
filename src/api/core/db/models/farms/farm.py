@@ -58,7 +58,7 @@ class Farm(SqlAlchemyBase):
         Enum(Difficulty, native_enum=False), nullable=False, default=Difficulty.MEDIUM
     )
 
-    user: Mapped[User] = relationship("User", back_populates="farms")
+    user: Mapped[User] = relationship("User", back_populates="farms", lazy="raise")
 
     farmlands: Mapped[list[Farmland]] = relationship(
         "Farmland", back_populates="farm", cascade="all, delete-orphan"
@@ -69,7 +69,7 @@ class Farm(SqlAlchemyBase):
     )
 
     seasons: Mapped[list[Season]] = relationship(
-        "Season", back_populates="farm", cascade="all, delete-orphan"
+        "Season", back_populates="farm", cascade="all, delete-orphan", lazy="selectin"
     )
 
     boards: Mapped[list[TaskBoard]] = relationship(

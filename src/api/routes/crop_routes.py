@@ -37,7 +37,7 @@ async def get_crops(db: SessionDep, current_farm: CurrentFarm) -> CropsResponse:
     :param current_farm: the farm to get crops for.
     :return: (CropsResponse) the farm's crops and their count.
     """
-    crops = CropService(db).get_crops(current_farm.id)
+    crops = await CropService(db).get_crops(current_farm.id)
     return CropsResponse(
         crops=[CropResponse.model_validate(crop) for crop in crops], count=len(crops)
     )
@@ -73,7 +73,7 @@ async def create_crop(
         derived fruit type, or named the same, case-insensitively.
     """
     try:
-        crop = CropService(db).create_custom_crop(current_farm.id, crop_request)
+        crop = await CropService(db).create_custom_crop(current_farm.id, crop_request)
         return CropResponse.model_validate(crop)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
@@ -98,7 +98,7 @@ async def update_crop(
     :raises: HTTPException 409 if the new name clashes with another of the farm's crops.
     """
     try:
-        updated = CropService(db).update_crop(crop, crop_update)
+        updated = await CropService(db).update_crop(crop, crop_update)
         return CropResponse.model_validate(updated)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
@@ -120,7 +120,7 @@ async def delete_crop(
     :raises: HTTPException 409 if the crop isn't custom, or a season card uses it.
     """
     try:
-        CropService(db).delete_crop(crop)
+        await CropService(db).delete_crop(crop)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
 
@@ -146,9 +146,9 @@ async def get_crop_estimates(
     :return: (MetricsResponseModel) the combined estimates.
     :raises: HTTPException 404 if the farmland doesn't exist on this farm.
     """
-    farmland = FarmlandRepository(db).get_farmland_by_number(farmland_number, current_farm.id)
+    farmland = await FarmlandRepository(db).get_farmland_by_number(farmland_number, current_farm.id)
     if not farmland:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Farmland not found.")
 
     estimate_service = EstimateService.from_db(db)
-    return estimate_service.build_estimates(farmland, crop)
+    return await estimate_service.build_estimates(farmland, crop)

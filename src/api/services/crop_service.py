@@ -4,7 +4,7 @@ Crop Service Module for managing a farm's crops.
 
 from uuid import UUID
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.constants import CropOrigin
 from src.api.core.db.models.crops import Crop
@@ -17,19 +17,19 @@ class CropService:
     Service for reading and managing a farm's crops.
     """
 
-    def __init__(self, db: Session):
+    def __init__(self, db: AsyncSession):
         self.crop_repository = CropRepository(db)
         self.season_farmland_repository = SeasonFarmlandRepository(db)
 
-    def get_crops(self, farm_id: UUID) -> list[Crop]:
+    async def get_crops(self, farm_id: UUID) -> list[Crop]:
         """
         Get all of a farm's crops, ordered by name.
         :param farm_id: The id of the farm.
         :return: A list of crops.
         """
-        return self.crop_repository.get_farm_crops(farm_id)
+        return await self.crop_repository.get_farm_crops(farm_id)
 
-    def get_crop_by_id(self, farm_id: UUID, crop_id: int) -> Crop:
+    async def get_crop_by_id(self, farm_id: UUID, crop_id: int) -> Crop:
         """
         Get a farm's crop by its id.
         :param farm_id: the id of the farm.
@@ -37,14 +37,14 @@ class CropService:
         :return: The crop.
         :raises: ValueError if the crop doesn't exist, or belongs to a different farm.
         """
-        crop = self.crop_repository.get_by_id_for_farm(farm_id, crop_id)
+        crop = await self.crop_repository.get_by_id_for_farm(farm_id, crop_id)
 
         if not crop:
             raise ValueError(f"Crop '{crop_id}' not found.")
 
         return crop
 
-    def get_crop_by_fruit_type(self, farm_id: UUID, fruit_type: str) -> Crop:
+    async def get_crop_by_fruit_type(self, farm_id: UUID, fruit_type: str) -> Crop:
         """
         Get a farm's crop by its fruit type.
         :param farm_id: The id of the farm.
@@ -52,14 +52,14 @@ class CropService:
         :return: The crop.
         :raises: ValueError if the crop doesn't exist.
         """
-        crop = self.crop_repository.get_by_fruit_type(farm_id, fruit_type)
+        crop = await self.crop_repository.get_by_fruit_type(farm_id, fruit_type)
 
         if not crop:
             raise ValueError(f"Crop '{fruit_type}' not found.")
 
         return crop
 
-    def create_custom_crop(self, farm_id: UUID, request: CropCreateRequest) -> Crop:
+    async def create_custom_crop(self, farm_id: UUID, request: CropCreateRequest) -> Crop:
         """
         Create a custom crop for a farm.
         :param farm_id: The id of the farm.
@@ -70,20 +70,20 @@ class CropService:
         """
         fruit_type = self.derive_fruit_type(request.name)
 
-        if self.crop_repository.get_by_fruit_type(farm_id, fruit_type):
+        if await self.crop_repository.get_by_fruit_type(farm_id, fruit_type):
             raise ValueError(f"Crop '{fruit_type}' already exists.")
 
-        if self.crop_repository.get_by_name(farm_id, request.name):
+        if await self.crop_repository.get_by_name(farm_id, request.name):
             raise ValueError(f"Crop named '{request.name}' already exists.")
 
-        return self.crop_repository.create(
+        return await self.crop_repository.create(
             farm_id=farm_id,
             fruit_type=fruit_type,
             origin=CropOrigin.CUSTOM,
             **request.model_dump(),
         )
 
-    def update_crop(self, crop: Crop, update: CropUpdate) -> Crop:
+    async def update_crop(self, crop: Crop, update: CropUpdate) -> Crop:
         """
         Partially update a crop's values. 'Fruit_type' and 'origin' can't be changed.
         :param crop: The crop to update.
@@ -95,13 +95,13 @@ class CropService:
 
         new_name = update_data.get("name")
         if new_name and new_name.lower() != crop.name.lower():
-            existing = self.crop_repository.get_by_name(crop.farm_id, new_name)
+            existing = await self.crop_repository.get_by_name(crop.farm_id, new_name)
             if existing and existing.id != crop.id:
                 raise ValueError(f"Crop named '{new_name}' already exists.")
 
-        return self.crop_repository.update(crop, **update_data)
+        return await self.crop_repository.update(crop, **update_data)
 
-    def delete_crop(self, crop: Crop) -> None:
+    async def delete_crop(self, crop: Crop) -> None:
         """
         Delete a custom crop.
         :param crop: The crop to delete.
@@ -110,10 +110,10 @@ class CropService:
         if crop.origin != CropOrigin.CUSTOM:
             raise ValueError(f"Crop '{crop.fruit_type}' is not a custom crop and can't be deleted.")
 
-        if self.season_farmland_repository.count_for_crop(crop.id) > 0:
+        if await self.season_farmland_repository.count_for_crop(crop.id) > 0:
             raise ValueError(f"Crop '{crop.fruit_type}' is in use and can't be deleted.")
 
-        self.crop_repository.delete(crop)
+        await self.crop_repository.delete(crop)
 
     @staticmethod
     def derive_fruit_type(name: str) -> str:

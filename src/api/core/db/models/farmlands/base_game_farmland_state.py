@@ -32,7 +32,9 @@ class BaseGameFarmlandState(SqlAlchemyBase):
         default=FertilizerStates.ZER0_PERCENT,
     )
     limed: Mapped[bool] = mapped_column(Boolean, nullable=True)
-    farmland: Mapped[Farmland] = relationship("Farmland", back_populates="base_game_state")
+    farmland: Mapped[Farmland] = relationship(
+        "Farmland", back_populates="base_game_state", lazy="raise"
+    )
 
     def __repr__(self):
         return (

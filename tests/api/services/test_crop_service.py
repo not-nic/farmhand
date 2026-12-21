@@ -26,29 +26,29 @@ class TestCropService:
         """
         assert CropService.derive_fruit_type(name) == expected_fruit_type
 
-    def test_get_crops_returns_a_farms_crops_ordered_by_name(self, db, farm_crops, farm):
+    async def test_get_crops_returns_a_farms_crops_ordered_by_name(self, db, farm_crops, farm):
         """
         Test that a farm's crops are returned ordered by name.
         """
-        crops = CropService(db).get_crops(farm.id)
+        crops = await CropService(db).get_crops(farm.id)
 
         assert [crop.name for crop in crops] == sorted(crop.name for crop in farm_crops)
 
-    def test_get_crop_by_fruit_type_is_case_insensitive(self, db, farm_crops, farm):
+    async def test_get_crop_by_fruit_type_is_case_insensitive(self, db, farm_crops, farm):
         """
         Test that a crop can be retrieved by its fruit type, ignoring case.
         """
-        crop = CropService(db).get_crop_by_fruit_type(farm.id, "wheat")
+        crop = await CropService(db).get_crop_by_fruit_type(farm.id, "wheat")
         assert crop.fruit_type == "WHEAT"
 
-    def test_get_crop_by_fruit_type_that_does_not_exist_raises(self, db, farm_crops, farm):
+    async def test_get_crop_by_fruit_type_that_does_not_exist_raises(self, db, farm_crops, farm):
         """
         Test that an unknown fruit type raises a ValueError.
         """
         with pytest.raises(ValueError):
-            CropService(db).get_crop_by_fruit_type(farm.id, "not-a-crop")
+            await CropService(db).get_crop_by_fruit_type(farm.id, "not-a-crop")
 
-    def test_create_custom_crop(self, db, farm_crops, farm):
+    async def test_create_custom_crop(self, db, farm_crops, farm):
         """
         Test creating a custom crop derives its fruit type and sets its origin.
         """
@@ -62,13 +62,13 @@ class TestCropService:
             harvested_in=["October"],
         )
 
-        crop = CropService(db).create_custom_crop(farm.id, request)
+        crop = await CropService(db).create_custom_crop(farm.id, request)
 
         assert crop.fruit_type == "SUGAR_BEET"
         assert crop.origin == CropOrigin.CUSTOM
         assert crop.farm_id == farm.id
 
-    def test_create_custom_crop_with_a_duplicate_derived_fruit_type_raises(
+    async def test_create_custom_crop_with_a_duplicate_derived_fruit_type_raises(
         self, db, farm_crops, farm
     ):
         """
@@ -86,9 +86,9 @@ class TestCropService:
         )
 
         with pytest.raises(ValueError):
-            CropService(db).create_custom_crop(farm.id, request)
+            await CropService(db).create_custom_crop(farm.id, request)
 
-    def test_create_custom_crop_with_a_duplicate_name_raises(self, db, farm_crops, farm):
+    async def test_create_custom_crop_with_a_duplicate_name_raises(self, db, farm_crops, farm):
         """
         Test that creating a custom crop named the same as an existing crop,
         case-insensitively, raises a ValueError.
@@ -104,9 +104,9 @@ class TestCropService:
         )
 
         with pytest.raises(ValueError):
-            CropService(db).create_custom_crop(farm.id, request)
+            await CropService(db).create_custom_crop(farm.id, request)
 
-    def test_create_custom_crop_with_a_name_clash_but_different_fruit_type_raises(
+    async def test_create_custom_crop_with_a_name_clash_but_different_fruit_type_raises(
         self, db, farm_crops, farm
     ):
         """
@@ -115,7 +115,7 @@ class TestCropService:
         canonical key) doesn't match a plain derivation of its name.
         """
         service = CropService(db)
-        service.crop_repository.create(
+        await service.crop_repository.create(
             farm_id=farm.id,
             fruit_type="CANONICAL_KEY",
             name="Clashing Name",
@@ -139,32 +139,34 @@ class TestCropService:
         )
 
         with pytest.raises(ValueError):
-            service.create_custom_crop(farm.id, request)
+            await service.create_custom_crop(farm.id, request)
 
-    def test_update_crop(self, db, farm_crops, farm):
+    async def test_update_crop(self, db, farm_crops, farm):
         """
         Test that a crop's values can be partially updated.
         """
         crop = next(crop for crop in farm_crops if crop.fruit_type == "WHEAT")
 
-        updated = CropService(db).update_crop(crop, CropUpdate(yield_per_ha=9999.0))
+        updated = await CropService(db).update_crop(crop, CropUpdate(yield_per_ha=9999.0))
 
         assert updated.yield_per_ha == 9999.0
         assert updated.fruit_type == "WHEAT"
 
-    def test_update_crop_cover_crop_flag_when_in_use(self, db, farm_crops, farm, active_season):
+    async def test_update_crop_cover_crop_flag_when_in_use(
+        self, db, farm_crops, farm, active_season
+    ):
         """
         Test that a crop's 'cover_crop' flag can be changed when the crop is in use on a season card.
         """
         crop = next(crop for crop in farm_crops if crop.fruit_type == "OILSEEDRADISH")
-        card = SeasonFarmlandRepository(db).get_all_for_season(active_season.id)[0]
-        SeasonFarmlandRepository(db).update(card, cover_crop_id=crop.id)
+        card = (await SeasonFarmlandRepository(db).get_all_for_season(active_season.id))[0]
+        await SeasonFarmlandRepository(db).update(card, cover_crop_id=crop.id)
 
-        updated = CropService(db).update_crop(crop, CropUpdate(cover_crop=False))
+        updated = await CropService(db).update_crop(crop, CropUpdate(cover_crop=False))
 
         assert updated.cover_crop is False
 
-    def test_update_crop_name_clashing_with_another_crop_raises(self, db, farm_crops, farm):
+    async def test_update_crop_name_clashing_with_another_crop_raises(self, db, farm_crops, farm):
         """
         Test that updating a crop's name to clash with another of the farm's
         crops, case-insensitively, raises a ValueError.
@@ -172,9 +174,9 @@ class TestCropService:
         crop = next(crop for crop in farm_crops if crop.fruit_type == "WHEAT")
 
         with pytest.raises(ValueError):
-            CropService(db).update_crop(crop, CropUpdate(name="barley"))
+            await CropService(db).update_crop(crop, CropUpdate(name="barley"))
 
-    def test_delete_custom_crop(self, db, farm_crops, farm):
+    async def test_delete_custom_crop(self, db, farm_crops, farm):
         """
         Test that a custom crop with no cards using it can be deleted.
         """
@@ -188,23 +190,23 @@ class TestCropService:
             harvested_in=["October"],
         )
         service = CropService(db)
-        crop = service.create_custom_crop(farm.id, request)
+        crop = await service.create_custom_crop(farm.id, request)
 
-        service.delete_crop(crop)
+        await service.delete_crop(crop)
 
         with pytest.raises(ValueError):
-            service.get_crop_by_fruit_type(farm.id, "TEST_CROP")
+            await service.get_crop_by_fruit_type(farm.id, "TEST_CROP")
 
-    def test_delete_a_map_crop_raises(self, db, farm_crops, farm):
+    async def test_delete_a_map_crop_raises(self, db, farm_crops, farm):
         """
         Test that deleting a map-origin crop raises a ValueError.
         """
         crop = next(crop for crop in farm_crops if crop.fruit_type == "WHEAT")
 
         with pytest.raises(ValueError):
-            CropService(db).delete_crop(crop)
+            await CropService(db).delete_crop(crop)
 
-    def test_delete_a_crop_in_use_raises(self, db, farm_crops, farm, active_season):
+    async def test_delete_a_crop_in_use_raises(self, db, farm_crops, farm, active_season):
         """
         Test that deleting a custom crop used by a season card raises a ValueError.
         """
@@ -218,15 +220,17 @@ class TestCropService:
             harvested_in=["October"],
         )
         service = CropService(db)
-        crop = service.create_custom_crop(farm.id, request)
+        crop = await service.create_custom_crop(farm.id, request)
 
-        card = SeasonFarmlandRepository(db).get_all_for_season(active_season.id)[0]
-        SeasonFarmlandRepository(db).update(card, crop_id=crop.id)
+        card = (await SeasonFarmlandRepository(db).get_all_for_season(active_season.id))[0]
+        await SeasonFarmlandRepository(db).update(card, crop_id=crop.id)
 
         with pytest.raises(ValueError):
-            service.delete_crop(crop)
+            await service.delete_crop(crop)
 
-    def test_delete_a_crop_in_use_as_a_cover_crop_raises(self, db, farm_crops, farm, active_season):
+    async def test_delete_a_crop_in_use_as_a_cover_crop_raises(
+        self, db, farm_crops, farm, active_season
+    ):
         """
         Test that deleting a custom crop used as a season card's cover crop raises a ValueError.
         """
@@ -241,10 +245,10 @@ class TestCropService:
             harvested_in=["October"],
         )
         service = CropService(db)
-        crop = service.create_custom_crop(farm.id, request)
+        crop = await service.create_custom_crop(farm.id, request)
 
-        card = SeasonFarmlandRepository(db).get_all_for_season(active_season.id)[0]
-        SeasonFarmlandRepository(db).update(card, cover_crop_id=crop.id)
+        card = (await SeasonFarmlandRepository(db).get_all_for_season(active_season.id))[0]
+        await SeasonFarmlandRepository(db).update(card, cover_crop_id=crop.id)
 
         with pytest.raises(ValueError):
-            service.delete_crop(crop)
+            await service.delete_crop(crop)

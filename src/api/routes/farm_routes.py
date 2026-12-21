@@ -87,7 +87,7 @@ async def get_farms(current_user: CurrentUser, db: SessionDep) -> FarmsResponse:
     :return: (Farms) a list of Farms.
     """
     farm_service = FarmService(db)
-    farms = farm_service.get_farms(current_user)
+    farms = await farm_service.get_farms(current_user)
     return FarmsResponse(
         farms=farms,
         count=len(farms),
@@ -126,7 +126,7 @@ async def update_farm(
     :param farm: Dependency for the Current Farm.
     :param farm_update: (Farm) update model.
     """
-    FarmService(db).update_farm(
+    await FarmService(db).update_farm(
         farm=farm,
         name=farm_update.name,
         description=farm_update.description,
@@ -147,7 +147,7 @@ async def delete_farm(
     :param farm: Farm dependency.
     :return: No Content
     """
-    FarmService(db).delete_farm(farm)
+    await FarmService(db).delete_farm(farm)
 
 
 @router.get(
@@ -168,7 +168,7 @@ async def get_farm_metrics(
     :param farm: Dependency for the Current Farm.
     :return: (FarmMetricsResponse) the farm's metrics.
     """
-    return FarmService(db).get_metrics(farm)
+    return await FarmService(db).get_metrics(farm)
 
 
 @router.get(
@@ -189,4 +189,4 @@ async def get_farm_crop_history(
     :param farm: Dependency for the Current Farm.
     :return: (CropHistoryResponse) the farm's seasons and crop history entries.
     """
-    return SeasonService(db).get_crop_history(farm.id)
+    return await SeasonService(db).get_crop_history(farm.id)

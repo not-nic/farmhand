@@ -22,6 +22,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 
 from src.api.constants import AuthTypes
+from src.api.core.config import settings
 from src.api.core.db.models.users import User
 from src.api.core.dependencies import SessionDep, get_current_user
 from src.api.core.logger import logger
@@ -29,7 +30,6 @@ from src.api.core.repositories import UserRepository
 from src.api.core.schema.login import LoginRequest
 from src.api.core.schema.users import GithubUser, TokenModel
 from src.api.core.security import Security, github
-from src.config import settings
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -44,7 +44,7 @@ async def login(login_request: LoginRequest, db: SessionDep, response: Response)
     :return:
     """
     user_repository = UserRepository(db)
-    user: User = user_repository.get_by_username(login_request.username)
+    user: User = await user_repository.get_by_username(login_request.username)
 
     if not user or not Security.verify_password(login_request.password, user.password):
         raise HTTPException(
@@ -90,12 +90,12 @@ async def authenticate_github(request: Request, db: SessionDep) -> Response:
     response = await github.get("https://api.github.com/user", token=token)
 
     github_user = GithubUser(**response.json())
-    user = user_repository.get_by_github_id(github_user.id)
+    user = await user_repository.get_by_github_id(github_user.id)
 
     # Create user if it does not exist
     if not user:
         logger.info("[Github Auth]: User does not exist, creating a new user")
-        user_repository.create(
+        await user_repository.create(
             github_id=github_user.id,
             email_address=github_user.email,
             username=github_user.username,

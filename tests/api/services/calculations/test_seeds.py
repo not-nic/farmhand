@@ -67,7 +67,7 @@ class TestSeedCalculator:
 
         assert plan.liters == 7500.0
 
-    def test_combining_an_equal_sized_farmland_doubles_the_flat_rate_litres(
+    async def test_combining_an_equal_sized_farmland_doubles_the_flat_rate_litres(
         self, db, farm, base_game_farmland, wheat
     ) -> None:
         """
@@ -81,11 +81,11 @@ class TestSeedCalculator:
         farmland_repository = FarmlandRepository(db)
         baseline = SeedCalculator(wheat, base_game_farmland).build_plan()
 
-        equal_sized_member = farmland_repository.create(
+        equal_sized_member = await farmland_repository.create(
             farm_id=farm.id, number=50, size_ha=base_game_farmland.size_ha, owned=True
         )
-        farmland_repository.update(equal_sized_member, combined_into_id=base_game_farmland.id)
-        db.refresh(base_game_farmland)
+        await farmland_repository.update(equal_sized_member, combined_into_id=base_game_farmland.id)
+        await db.refresh(base_game_farmland)
 
         combined = SeedCalculator(wheat, base_game_farmland).build_plan()
 

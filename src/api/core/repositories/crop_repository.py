@@ -6,7 +6,7 @@ see: base_repository.py to see the base repository to inherit from.
 from uuid import UUID
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.constants import CropOrigin, DefaultCoverCrops
 from src.api.core.db.models.crops import Crop
@@ -19,10 +19,10 @@ class CropRepository(Repository[Crop]):
     Crop Repository for interaction with the DB
     """
 
-    def __init__(self, db: Session):
+    def __init__(self, db: AsyncSession):
         super().__init__(db, Crop)
 
-    def get_by_id_for_farm(self, farm_id: UUID, crop_id: int) -> Crop | None:
+    async def get_by_id_for_farm(self, farm_id: UUID, crop_id: int) -> Crop | None:
         """
         Get a farm's crop by its id.
         :param farm_id: The id of the farm.
@@ -30,9 +30,9 @@ class CropRepository(Repository[Crop]):
         :return: The crop, if it exists and belongs to the farm.
         """
         stmt = select(Crop).where(Crop.farm_id == farm_id, Crop.id == crop_id)
-        return self.db.execute(stmt).scalars().first()
+        return (await self.db.execute(stmt)).scalars().first()
 
-    def get_by_fruit_type(self, farm_id: UUID, fruit_type: str) -> Crop | None:
+    async def get_by_fruit_type(self, farm_id: UUID, fruit_type: str) -> Crop | None:
         """
         Get a farm's crop by its fruit type.
         :param farm_id: The id of the farm.
@@ -42,9 +42,9 @@ class CropRepository(Repository[Crop]):
         stmt = select(Crop).where(
             Crop.farm_id == farm_id, func.upper(Crop.fruit_type) == fruit_type.upper()
         )
-        return self.db.execute(stmt).scalars().first()
+        return (await self.db.execute(stmt)).scalars().first()
 
-    def get_by_name(self, farm_id: UUID, name: str) -> Crop | None:
+    async def get_by_name(self, farm_id: UUID, name: str) -> Crop | None:
         """
         Get a farm's crop by its name.
         :param farm_id: The id of the farm.
@@ -52,18 +52,18 @@ class CropRepository(Repository[Crop]):
         :return: The crop, if it exists.
         """
         stmt = select(Crop).where(Crop.farm_id == farm_id, func.lower(Crop.name) == name.lower())
-        return self.db.execute(stmt).scalars().first()
+        return (await self.db.execute(stmt)).scalars().first()
 
-    def get_farm_crops(self, farm_id: UUID) -> list[Crop]:
+    async def get_farm_crops(self, farm_id: UUID) -> list[Crop]:
         """
         Get all of a farm's crops, ordered by name.
         :param farm_id: The id of the farm.
         :return: A list of crops.
         """
         stmt = select(Crop).where(Crop.farm_id == farm_id).order_by(Crop.name)
-        return list(self.db.execute(stmt).scalars().all())
+        return list((await self.db.execute(stmt)).scalars().all())
 
-    def create_from_map(self, farm_id: UUID, crops: list[MapCropModel]) -> list[Crop]:
+    async def create_from_map(self, farm_id: UUID, crops: list[MapCropModel]) -> list[Crop]:
         """
         Create a farm's crops from its map (or the data-api's default crops),
         without committing.
@@ -82,6 +82,6 @@ class CropRepository(Repository[Crop]):
             for crop in crops
         ]
         self.db.add_all(created)
-        self.db.flush()
+        await self.db.flush()
 
         return created

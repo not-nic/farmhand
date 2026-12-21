@@ -9,10 +9,10 @@ from authlib.integrations.starlette_client import OAuth
 from fastapi.security import OAuth2PasswordBearer
 
 from src.api.constants import AuthTypes
+from src.api.core.config import settings
 from src.api.core.db.models.users import User
 from src.api.core.repositories import UserRepository
 from src.api.core.schema.users import TokenModel
-from src.config import settings
 
 reusable_oauth2 = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/auth/login")
 
@@ -57,7 +57,9 @@ class Security:
         return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
     @staticmethod
-    def get_user_by_auth_type(token: TokenModel, user_repository: UserRepository) -> User | None:
+    async def get_user_by_auth_type(
+        token: TokenModel, user_repository: UserRepository
+    ) -> User | None:
         """
         Get a user based on the auth claim in the JWT Token.
         :param token: The JWT token values
@@ -65,10 +67,10 @@ class Security:
         :return: (User) if it exists for the matching auth type.
         """
         if token.auth_type == AuthTypes.DEFAULT:
-            return user_repository.get_by_id(token.id)
+            return await user_repository.get_by_id(token.id)
 
         if token.auth_type == AuthTypes.GITHUB:
-            return user_repository.get_by_github_id(token.id)
+            return await user_repository.get_by_github_id(token.id)
 
         return None
 

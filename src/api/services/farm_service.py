@@ -5,7 +5,7 @@ Python module containing a farm service for class for creating and managing farm
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.constants import Difficulty, FarmTypes, SeasonStatus
 from src.api.core.db.models import Farm, Season, User
@@ -26,7 +26,7 @@ class FarmService:
     Python class for the Farm Service for managing player farms.
     """
 
-    def __init__(self, db: Session) -> None:
+    def __init__(self, db: AsyncSession) -> None:
         self.farm_repository = FarmRepository(db)
         self.farmland_repository = FarmlandRepository(db)
         self.crop_repository = CropRepository(db)
@@ -61,7 +61,7 @@ class FarmService:
         if not map_obj:
             raise ValueError("Map not found.")
 
-        farm = self.farm_repository.add(
+        farm = await self.farm_repository.add(
             Farm(
                 name=name or f"{map_obj.name} Farm",
                 description=description
@@ -79,26 +79,26 @@ class FarmService:
             )
         )
 
-        farmlands = self.farmland_repository.create_from_map(
+        farmlands = await self.farmland_repository.create_from_map(
             farm_id=farm.id,
             farm_type=farm_type,
             farmlands=map_obj.farmlands,
         )
 
         crops = map_obj.crops or await self.data_service.get_crops()
-        self.crop_repository.create_from_map(farm_id=farm.id, crops=crops)
+        await self.crop_repository.create_from_map(farm_id=farm.id, crops=crops)
 
-        season = self.season_repository.add(
+        season = await self.season_repository.add(
             Season(farm_id=farm.id, number=1, status=SeasonStatus.ACTIVE, started_at=datetime.now())
         )
         owned_farmland_ids = [farmland.id for farmland in farmlands if farmland.owned]
         if owned_farmland_ids:
-            self.season_farmland_repository.create_season_cards(season.id, owned_farmland_ids)
+            await self.season_farmland_repository.create_season_cards(season.id, owned_farmland_ids)
 
-        self.farm_repository.save()
+        await self.farm_repository.save()
         return farm
 
-    def update_farm(
+    async def update_farm(
         self,
         farm: Farm,
         name: str | None = None,
@@ -126,40 +126,39 @@ class FarmService:
         if not update_data:
             return
 
-        self.farm_repository.update(farm, **update_data)
+        await self.farm_repository.update(farm, **update_data)
 
-    def get_by_id(self, farm_id: UUID) -> Farm | None:
+    async def get_by_id(self, farm_id: UUID) -> Farm | None:
         """
         Get a farm by its ID.
         :param farm_id: the ID of the farm/
         :return: (Farm) Returns a farm object if it exists.
         """
-        return self.farm_repository.get_by_id(farm_id)
+        return await self.farm_repository.get_by_id(farm_id)
 
-    def delete_farm(self, farm: Farm) -> None:
+    async def delete_farm(self, farm: Farm) -> None:
         """
         Delete a given farm.
         :param farm: The farm to delete.
         """
-        self.farm_repository.delete(farm)
+        await self.farm_repository.delete(farm)
 
-    @staticmethod
-    def get_farms(current_user: User) -> list[Farm]:
+    async def get_farms(self, current_user: User) -> list[Farm]:
         """
         Get all farms for a given user.
         :param current_user: A user object.
         :return: A list of farms.
         """
-        return current_user.farms
+        return await self.farm_repository.get_all_for_owner(current_user.id)
 
-    def get_metrics(self, farm: Farm) -> FarmMetricsResponse:
+    async def get_metrics(self, farm: Farm) -> FarmMetricsResponse:
         """
         Get a farm's farm-wide metrics: owned area/count, total and field
         farmland counts, and the current active season's number.
         :param farm: the farm to get metrics for.
         :return: (FarmMetricsResponse) the farm's metrics.
         """
-        farmlands = self.farmland_repository.get_all_for_farm(farm.id)
+        farmlands = await self.farmland_repository.get_all_for_farm(farm.id)
         owned_farmlands = [farmland for farmland in farmlands if farmland.owned]
 
         return FarmMetricsResponse(

@@ -4,8 +4,8 @@ Unit Tests for the Maps proxy API Routes.
 
 from fastapi import status
 
+from src.api.core.config import settings
 from src.api.exceptions.farmhand_data_api_exceptions import ServiceUnavailableError
-from src.config import settings
 
 
 class TestMapRoutes:

@@ -4,7 +4,7 @@ Logging Module for the farmhand application
 
 import logging
 
-from src.config import settings
+from src.api.core.config import settings
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
