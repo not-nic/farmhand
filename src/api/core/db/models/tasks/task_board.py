@@ -39,7 +39,7 @@ class TaskBoard(SqlAlchemyBase):
     farm_id: Mapped[UUID] = mapped_column(
         UUID, ForeignKey("farms.id", ondelete="CASCADE"), nullable=False
     )
-    farm: Mapped[Farm] = relationship("Farm", back_populates="boards")
+    farm: Mapped[Farm] = relationship("Farm", back_populates="boards", lazy="raise")
 
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     kind: Mapped[TaskBoardKind] = mapped_column(Enum(TaskBoardKind, native_enum=False))
@@ -51,6 +51,7 @@ class TaskBoard(SqlAlchemyBase):
         back_populates="board",
         cascade="all, delete-orphan",
         order_by="TaskColumn.position",
+        lazy="selectin",
     )
 
     tasks: Mapped[list[Task]] = relationship(

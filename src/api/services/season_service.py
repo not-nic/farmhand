@@ -6,7 +6,7 @@ Season Service Module for managing a farm's seasons and the SeasonFarmland
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.constants import CropStatus, SeasonStatus
 from src.api.core.db.models.farmlands import Farmland
@@ -38,7 +38,7 @@ class SeasonService:
     farmland 'cards'.
     """
 
-    def __init__(self, db: Session):
+    def __init__(self, db: AsyncSession):
         self.season_repository = SeasonRepository(db)
         self.season_farmland_repository = SeasonFarmlandRepository(db)
         self.farmland_repository = FarmlandRepository(db)
@@ -48,15 +48,15 @@ class SeasonService:
             self.season_plan_service, NitrogenPlanService.from_db(db)
         )
 
-    def get_seasons(self, farm_id: UUID) -> list[Season]:
+    async def get_seasons(self, farm_id: UUID) -> list[Season]:
         """
         Get every season for a farm, ordered by number.
         :param farm_id: the id of the farm.
         :return: a list of seasons.
         """
-        return self.season_repository.get_all_for_farm(farm_id)
+        return await self.season_repository.get_all_for_farm(farm_id)
 
-    def get_season_by_number(self, farm_id: UUID, number: int) -> Season:
+    async def get_season_by_number(self, farm_id: UUID, number: int) -> Season:
         """
         Get a season by its number for a given farm.
         :param farm_id: the id of the farm.
@@ -64,7 +64,7 @@ class SeasonService:
         :return: the season.
         :raises: LookupError if the season doesn't exist.
         """
-        season = self.season_repository.get_by_number(farm_id, number)
+        season = await self.season_repository.get_by_number(farm_id, number)
 
         if not season:
             logger.info("[Season Service]: Season '%s' not found for farm '%s'.", number, farm_id)
@@ -72,7 +72,7 @@ class SeasonService:
 
         return season
 
-    def create_planned_season(self, farm: Farm) -> Season:
+    async def create_planned_season(self, farm: Farm) -> Season:
         """
         Create the planned 'next year' season for a farm, with cards for every
         currently owned farmland.
@@ -83,18 +83,18 @@ class SeasonService:
         if farm.planned_season is not None:
             raise ValueError(f"Farm '{farm.id}' already has a planned season.")
 
-        next_number = self.season_repository.get_max_number(farm.id) + 1
-        season = self.season_repository.create(
+        next_number = await self.season_repository.get_max_number(farm.id) + 1
+        season = await self.season_repository.create(
             farm_id=farm.id, number=next_number, status=SeasonStatus.PLANNED
         )
 
-        owned_farmlands = self._owned_top_level_farmlands(farm.id)
-        self._create_missing_cards(season, owned_farmlands)
-        self.season_repository.save()
+        owned_farmlands = await self._owned_top_level_farmlands(farm.id)
+        await self._create_missing_cards(season, owned_farmlands)
+        await self.season_repository.save()
 
         return season
 
-    def start_season(self, farm: Farm, season: Season) -> None:
+    async def start_season(self, farm: Farm, season: Season) -> None:
         """
         Complete the active season and start the given planned season.
         :param farm: the farm the season belongs to.
@@ -106,17 +106,19 @@ class SeasonService:
 
         active_season = farm.active_season
         if active_season is not None:
-            self.season_repository.update(
+            await self.season_repository.update(
                 active_season, status=SeasonStatus.COMPLETED, completed_at=datetime.now()
             )
 
-        self.season_repository.update(season, status=SeasonStatus.ACTIVE, started_at=datetime.now())
+        await self.season_repository.update(
+            season, status=SeasonStatus.ACTIVE, started_at=datetime.now()
+        )
 
-        owned_farmlands = self._owned_top_level_farmlands(farm.id)
-        self._create_missing_cards(season, owned_farmlands)
-        self.season_repository.save()
+        owned_farmlands = await self._owned_top_level_farmlands(farm.id)
+        await self._create_missing_cards(season, owned_farmlands)
+        await self.season_repository.save()
 
-    def add_farmland_cards(self, farmland: Farmland) -> None:
+    async def add_farmland_cards(self, farmland: Farmland) -> None:
         """
         Create a card for the farmland in its farm's active season, and in
         its planned season if one exists, unless a card already exists there.
@@ -125,22 +127,24 @@ class SeasonService:
         if not farmland.is_field:
             return
 
-        for season in self._active_and_planned_seasons(farmland.farm_id):
-            self._create_missing_cards(season, [farmland])
+        for season in await self._active_and_planned_seasons(farmland.farm_id):
+            await self._create_missing_cards(season, [farmland])
 
-    def remove_unstarted_cards(self, farmland: Farmland) -> None:
+    async def remove_unstarted_cards(self, farmland: Farmland) -> None:
         """
         Delete the farmland's cards in the active and planned seasons, but
         only the ones that are still empty (no recorded progress).
         :param farmland: (Farmland) the farmland to remove unstarted cards for.
         """
-        season_ids = [season.id for season in self._active_and_planned_seasons(farmland.farm_id)]
-        cards = self.season_farmland_repository.get_for_farmlands_in_seasons(
+        season_ids = [
+            season.id for season in await self._active_and_planned_seasons(farmland.farm_id)
+        ]
+        cards = await self.season_farmland_repository.get_for_farmlands_in_seasons(
             [farmland.id], season_ids
         )
-        self.season_farmland_repository.delete_all([card for card in cards if card.empty])
+        await self.season_farmland_repository.delete_all([card for card in cards if card.empty])
 
-    def remove_farmland_cards(self, farmlands: list[Farmland]) -> None:
+    async def remove_farmland_cards(self, farmlands: list[Farmland]) -> None:
         """
         Delete these farmlands' cards in the active and planned seasons.
         :param farmlands: (list[Farmland]) the farmlands to remove cards for.
@@ -149,23 +153,23 @@ class SeasonService:
             return
 
         season_ids = [
-            season.id for season in self._active_and_planned_seasons(farmlands[0].farm_id)
+            season.id for season in await self._active_and_planned_seasons(farmlands[0].farm_id)
         ]
-        cards = self.season_farmland_repository.get_for_farmlands_in_seasons(
+        cards = await self.season_farmland_repository.get_for_farmlands_in_seasons(
             [farmland.id for farmland in farmlands], season_ids
         )
-        self.season_farmland_repository.delete_all(cards)
+        await self.season_farmland_repository.delete_all(cards)
 
-    def get_board(self, season: Season) -> list[SeasonFarmlandCardResponse]:
+    async def get_board(self, season: Season) -> list[SeasonFarmlandCardResponse]:
         """
         Get every card on a season's board.
         :param season: the season to get the board for.
         :return: a list of card response models.
         """
-        cards = self.season_farmland_repository.get_all_for_season(season.id)
+        cards = await self.season_farmland_repository.get_all_for_season(season.id)
         return [self._card_to_response(card) for card in cards]
 
-    def get_card(self, season: Season, farmland_number: int) -> SeasonFarmlandCardResponse:
+    async def get_card(self, season: Season, farmland_number: int) -> SeasonFarmlandCardResponse:
         """
         Get a single card on a season's board by its farmland number.
         :param season: the season the card belongs to.
@@ -173,10 +177,10 @@ class SeasonService:
         :return: the card response model.
         :raises: LookupError if the farmland or its card doesn't exist.
         """
-        card = self._get_card_or_raise(season, farmland_number)
+        card = await self._get_card_or_raise(season, farmland_number)
         return self._card_to_response(card)
 
-    def update_card(
+    async def update_card(
         self, season: Season, farmland_number: int, update: SeasonFarmlandUpdate
     ) -> SeasonFarmlandCardResponse:
         """
@@ -191,7 +195,9 @@ class SeasonService:
         if season.status == SeasonStatus.COMPLETED:
             raise ValueError(f"Season '{season.number}' is completed and can't be edited.")
 
-        farmland = self.farmland_repository.get_farmland_by_number(farmland_number, season.farm_id)
+        farmland = await self.farmland_repository.get_farmland_by_number(
+            farmland_number, season.farm_id
+        )
         if not farmland:
             raise LookupError(f"Farmland '{farmland_number}' not found.")
 
@@ -201,9 +207,11 @@ class SeasonService:
         if farmland.combined_into_id is not None:
             raise ValueError(f"Farmland '{farmland_number}' is part of a combined field.")
 
-        card = self.season_farmland_repository.get_by_season_and_farmland(season.id, farmland.id)
+        card = await self.season_farmland_repository.get_by_season_and_farmland(
+            season.id, farmland.id
+        )
         if card is None:
-            card = self.season_farmland_repository.create(
+            card = await self.season_farmland_repository.create(
                 season_id=season.id, farmland_id=farmland.id
             )
 
@@ -213,13 +221,15 @@ class SeasonService:
 
         if "crop" in update_data:
             crop_type = update_data.pop("crop")
-            update_data["crop_id"] = self._resolve_crop_id(season.farm_id, crop_type)
+            update_data["crop_id"] = await self._resolve_crop_id(season.farm_id, crop_type)
             # Choosing a crop, or "No crop", takes the card out of fallow.
             update_data.setdefault("fallow", False)
 
         if "cover_crop" in update_data:
             cover_crop_type = update_data.pop("cover_crop")
-            update_data["cover_crop_id"] = self._resolve_crop_id(season.farm_id, cover_crop_type)
+            update_data["cover_crop_id"] = await self._resolve_crop_id(
+                season.farm_id, cover_crop_type
+            )
 
         if update_data.get("fallow"):
             update_data["crop_id"] = None
@@ -235,19 +245,19 @@ class SeasonService:
                 update_data["harvested_at"] = None
 
         if update_data:
-            self.season_farmland_repository.update(card, **update_data)
+            await self.season_farmland_repository.update(card, **update_data)
 
         return self._card_to_response(card)
 
-    def get_crop_history(self, farm_id: UUID) -> CropHistoryResponse:
+    async def get_crop_history(self, farm_id: UUID) -> CropHistoryResponse:
         """
         Get a farm's crop rotation across every season, for dashboard charts
         and a farmland x season rotation grid.
         :param farm_id: the id of the farm.
         :return: the crop history response model.
         """
-        seasons = self.get_seasons(farm_id)
-        rows = self.season_farmland_repository.get_crop_history_for_farm(farm_id)
+        seasons = await self.get_seasons(farm_id)
+        rows = await self.season_farmland_repository.get_crop_history_for_farm(farm_id)
 
         return CropHistoryResponse(
             seasons=[
@@ -272,7 +282,7 @@ class SeasonService:
         :param season: the season to calculate metrics for.
         :return: the metrics response model.
         """
-        cards = self.season_farmland_repository.get_all_for_season(season.id)
+        cards = await self.season_farmland_repository.get_all_for_season(season.id)
 
         total_area_ha = sum(card.farmland.field_size_ha for card in cards)
         cropped_cards = [card for card in cards if card.crop is not None]
@@ -286,7 +296,7 @@ class SeasonService:
             crop_split.append(self._build_fallow_entry(fallow_area_ha, planned_area_ha))
         crop_split.sort(key=lambda entry: entry.area_ha, reverse=True)
 
-        estimates = self._build_estimate_totals(season, cropped_cards)
+        estimates = await self._build_estimate_totals(season, cropped_cards)
 
         return SeasonMetricsResponse(
             total_area_ha=total_area_ha,
@@ -295,7 +305,7 @@ class SeasonService:
             estimates=estimates,
         )
 
-    def _get_card_or_raise(self, season: Season, farmland_number: int) -> SeasonFarmland:
+    async def _get_card_or_raise(self, season: Season, farmland_number: int) -> SeasonFarmland:
         """
         Get a season's card for a farmland number or raise if it doesn't exist.
         :param season: the season the card belongs to.
@@ -303,17 +313,21 @@ class SeasonService:
         :return: the card.
         :raises: LookupError if the farmland or its card doesn't exist.
         """
-        farmland = self.farmland_repository.get_farmland_by_number(farmland_number, season.farm_id)
+        farmland = await self.farmland_repository.get_farmland_by_number(
+            farmland_number, season.farm_id
+        )
         if not farmland:
             raise LookupError(f"Farmland '{farmland_number}' not found.")
 
-        card = self.season_farmland_repository.get_by_season_and_farmland(season.id, farmland.id)
+        card = await self.season_farmland_repository.get_by_season_and_farmland(
+            season.id, farmland.id
+        )
         if not card:
             raise LookupError(f"No card found for farmland '{farmland_number}' in this season.")
 
         return card
 
-    def _resolve_crop_id(self, farm_id: UUID, crop_type: str | None) -> int | None:
+    async def _resolve_crop_id(self, farm_id: UUID, crop_type: str | None) -> int | None:
         """
         Resolve a fruit type string into a crop id within a farm, validating it exists.
 
@@ -325,39 +339,39 @@ class SeasonService:
         if crop_type is None:
             return None
 
-        crop = self.crop_repository.get_by_fruit_type(farm_id, crop_type)
+        crop = await self.crop_repository.get_by_fruit_type(farm_id, crop_type)
         if not crop:
             raise LookupError(f"Invalid crop: '{crop_type}' not found.")
 
         return crop.id
 
-    def _owned_top_level_farmlands(self, farm_id: UUID) -> list[Farmland]:
+    async def _owned_top_level_farmlands(self, farm_id: UUID) -> list[Farmland]:
         """
         Get a farm's owned fields, excluding members of a combined field
         (only their main farmland should get a card).
         :param farm_id: the id of the farm.
         :return: a list of owned, top-level fields.
         """
-        owned_farmlands = self.farmland_repository.get_all_for_farm(farm_id, owned=True)
+        owned_farmlands = await self.farmland_repository.get_all_for_farm(farm_id, owned=True)
         return [
             farmland
             for farmland in owned_farmlands
             if farmland.is_field and farmland.combined_into_id is None
         ]
 
-    def _active_and_planned_seasons(self, farm_id: UUID) -> list[Season]:
+    async def _active_and_planned_seasons(self, farm_id: UUID) -> list[Season]:
         """
         Get the farm's active and planned seasons, omitting whichever don't exist.
         :param farm_id: (UUID) the id of the farm.
         :return: (list[Season]) a list of 0, 1 or 2 seasons.
         """
         seasons = [
-            self.season_repository.get_active(farm_id),
-            self.season_repository.get_planned(farm_id),
+            await self.season_repository.get_active(farm_id),
+            await self.season_repository.get_planned(farm_id),
         ]
         return [season for season in seasons if season is not None]
 
-    def _create_missing_cards(self, season: Season, farmlands: list[Farmland]) -> None:
+    async def _create_missing_cards(self, season: Season, farmlands: list[Farmland]) -> None:
         """
         Create a card in the given season for every farmland that doesn't
         already have one.
@@ -367,14 +381,16 @@ class SeasonService:
         missing = [
             farmland
             for farmland in farmlands
-            if self.season_farmland_repository.get_by_season_and_farmland(season.id, farmland.id)
+            if await self.season_farmland_repository.get_by_season_and_farmland(
+                season.id, farmland.id
+            )
             is None
         ]
 
         if not missing:
             return
 
-        self.season_farmland_repository.create_season_cards(
+        await self.season_farmland_repository.create_season_cards(
             season.id, [farmland.id for farmland in missing]
         )
 
@@ -440,7 +456,7 @@ class SeasonService:
             percent=fallow_area_ha / planned_area_ha * 100,
         )
 
-    def _build_estimate_totals(
+    async def _build_estimate_totals(
         self, season: Season, cropped_cards: list[SeasonFarmland]
     ) -> SeasonEstimatesTotals:
         """
@@ -461,8 +477,10 @@ class SeasonService:
         )
 
         for card in cropped_cards:
-            outstanding = self.season_plan_service.outstanding_flags(season, card)
-            estimates = self.estimate_service.build_estimates(card.farmland, card.crop, outstanding)
+            outstanding = await self.season_plan_service.outstanding_flags(season, card)
+            estimates = await self.estimate_service.build_estimates(
+                card.farmland, card.crop, outstanding
+            )
             totals.potential_yield += estimates.estimated_yield.potential_yield
             totals.harvest_value += estimates.estimated_yield.harvest_value
             totals.seed_usage += estimates.estimated_seed_usage.seed_usage

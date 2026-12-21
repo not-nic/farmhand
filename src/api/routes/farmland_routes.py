@@ -52,7 +52,7 @@ async def get_farmlands(
     :return: (FarmlandsResponse) of farmland information and the amount of farmlands.
     """
     farmland_service = FarmlandService(db)
-    return farmland_service.get_all_farmlands(
+    return await farmland_service.get_all_farmlands(
         current_farm, owned=owned, farmland_type=farmland_type
     )
 
@@ -86,7 +86,7 @@ async def update_farmland(
     :param farmland_update: the update farmland request model
     """
     farmland_service = FarmlandService(db)
-    farmland_service.update_farmland(farmland, farmland_update)
+    await farmland_service.update_farmland(farmland, farmland_update)
 
 
 @router.post("/{number}/purchase", status_code=status.HTTP_204_NO_CONTENT)
@@ -104,7 +104,7 @@ async def purchase_farmland(
     """
     try:
         farmland_service = FarmlandService(db)
-        farmland_service.purchase_farmland(farmland)
+        await farmland_service.purchase_farmland(farmland)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
 
@@ -124,7 +124,7 @@ async def sell_farmland(
     """
     try:
         farmland_service = FarmlandService(db)
-        farmland_service.sell_farmland(farmland)
+        await farmland_service.sell_farmland(farmland)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
 
@@ -146,7 +146,7 @@ async def get_farmland_history(
     :return: a list of history entries.
     """
     farmland_service = FarmlandService(db)
-    return farmland_service.get_history(farmland)
+    return await farmland_service.get_history(farmland)
 
 
 @router.post("/{number}/combine", status_code=status.HTTP_200_OK)
@@ -168,7 +168,7 @@ async def combine_farmlands(
     """
     try:
         farmland_service = FarmlandService(db)
-        main_farmland = farmland_service.combine_farmlands(
+        main_farmland = await farmland_service.combine_farmlands(
             farmland, combine_request.farmland_numbers
         )
         return FarmlandService.get_farmland_details(main_farmland).model_dump(exclude_none=True)
@@ -199,7 +199,7 @@ async def uncombine_farmlands(
     farmland_numbers = uncombine_request.farmland_numbers if uncombine_request else None
     try:
         farmland_service = FarmlandService(db)
-        main_farmland = farmland_service.uncombine_farmlands(farmland, farmland_numbers)
+        main_farmland = await farmland_service.uncombine_farmlands(farmland, farmland_numbers)
         return FarmlandService.get_farmland_details(main_farmland).model_dump(exclude_none=True)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))

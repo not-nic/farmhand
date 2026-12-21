@@ -30,20 +30,26 @@ class SeasonFarmland(SqlAlchemyBase):
     season_id: Mapped[UUID] = mapped_column(
         UUID, ForeignKey("seasons.id", ondelete="CASCADE"), nullable=False
     )
-    season: Mapped[Season] = relationship("Season", back_populates="season_farmlands")
+    season: Mapped[Season] = relationship(
+        "Season", back_populates="season_farmlands", lazy="selectin"
+    )
 
     farmland_id: Mapped[UUID] = mapped_column(
         UUID, ForeignKey("farmlands.id", ondelete="CASCADE"), nullable=False
     )
-    farmland: Mapped[Farmland] = relationship("Farmland", back_populates="season_farmlands")
+    farmland: Mapped[Farmland] = relationship(
+        "Farmland", back_populates="season_farmlands", lazy="selectin"
+    )
 
     crop_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("crops.id"), nullable=True)
-    crop: Mapped[Crop | None] = relationship("Crop", foreign_keys=[crop_id])
+    crop: Mapped[Crop | None] = relationship("Crop", foreign_keys=[crop_id], lazy="selectin")
 
     cover_crop_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("crops.id"), nullable=True
     )
-    cover_crop: Mapped[Crop | None] = relationship("Crop", foreign_keys=[cover_crop_id])
+    cover_crop: Mapped[Crop | None] = relationship(
+        "Crop", foreign_keys=[cover_crop_id], lazy="selectin"
+    )
 
     chopped_straw: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     fallow: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -61,12 +67,14 @@ class SeasonFarmland(SqlAlchemyBase):
         back_populates="season_farmland",
         cascade="all, delete-orphan",
         order_by="SeasonFarmlandEvent.created_at",
+        lazy="selectin",
     )
     layers: Mapped[list[NitrogenLayer]] = relationship(
         "NitrogenLayer",
         back_populates="season_farmland",
         cascade="all, delete-orphan",
         order_by="NitrogenLayer.pass_number",
+        lazy="selectin",
     )
 
     def __repr__(self):

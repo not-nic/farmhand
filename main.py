@@ -24,7 +24,7 @@ async def lifespan(app: FastAPI):
     of an application.
     :param app: the FastAPI application instance
     """
-    Fixtures.create_service_user()
+    await Fixtures.create_service_user()
     yield  # Continue running the app
 
 

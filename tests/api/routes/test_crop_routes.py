@@ -68,13 +68,13 @@ class TestFarmCropRoutes:
             wheat.price_per_liter * farms[0].difficulty.multiplier
         )
 
-    def test_get_crops_for_a_different_users_farm_returns_403(
+    async def test_get_crops_for_a_different_users_farm_returns_403(
         self, client, session, farm_repository
     ):
         """
         Test that getting crops for a farm owned by a different user returns a 403.
         """
-        other_farm = farm_repository.create(
+        other_farm = await farm_repository.create(
             name="someone else's farm",
             description="description",
             map_name="map",
@@ -588,7 +588,7 @@ class TestFarmCropRoutes:
 
         assert with_plow_outstanding < after_plowing
 
-    def test_get_crop_estimates_target_nitrogen_for_a_mixed_soil_farmland(
+    async def test_get_crop_estimates_target_nitrogen_for_a_mixed_soil_farmland(
         self, client, session, db, farms
     ):
         """
@@ -602,7 +602,7 @@ class TestFarmCropRoutes:
         crop_repository = CropRepository(db)
         farmland_repository = FarmlandRepository(db)
 
-        crop = crop_repository.create(
+        crop = await crop_repository.create(
             farm_id=farms[1].id,
             fruit_type="WHEAT",
             name="Wheat",
@@ -615,7 +615,7 @@ class TestFarmCropRoutes:
             harvested_in=["July"],
             nitrogen_targets={"sandy_loam": 180.0, "loam": 200.0, "silty_clay": 160.0},
         )
-        farmland = farmland_repository.create(
+        farmland = await farmland_repository.create(
             farm_id=farms[1].id,
             number=189,
             size_ha=Decimal("23.22"),
@@ -648,13 +648,13 @@ class TestFarmCropRoutes:
         )
         assert result.status_code == status.HTTP_404_NOT_FOUND
 
-    def test_get_crop_estimates_for_a_different_users_farm_returns_403(
+    async def test_get_crop_estimates_for_a_different_users_farm_returns_403(
         self, client, session, farm_repository, farms, farm_crops
     ):
         """
         Test that estimating on a farm owned by a different user returns a 403.
         """
-        other_farm = farm_repository.create(
+        other_farm = await farm_repository.create(
             name="someone else's farm",
             description="description",
             map_name="map",

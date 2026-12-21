@@ -6,7 +6,8 @@ see: base_repository.py to see the base repository to inherit from.
 from uuid import UUID
 
 from sqlalchemy import and_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from src.api.constants import FarmTypes
 from src.api.core.db.models.farmlands import BaseGameFarmlandState, Farmland
@@ -19,10 +20,10 @@ class FarmlandRepository(Repository[Farmland]):
     Farmland Repository for interacting with the DB and making queries.
     """
 
-    def __init__(self, db: Session):
+    def __init__(self, db: AsyncSession):
         super().__init__(db, Farmland)
 
-    def get_farmland_by_number(self, number: int, farm_id: UUID) -> Farmland | None:
+    async def get_farmland_by_number(self, number: int, farm_id: UUID) -> Farmland | None:
         """
         Get a farmland from a farm by its farmland number.
         :param number: The number of the farmland.
@@ -34,9 +35,9 @@ class FarmlandRepository(Repository[Farmland]):
             .where(and_(Farmland.number == number, Farmland.farm_id == farm_id))
             .options(selectinload(Farmland.members), selectinload(Farmland.combined_into))
         )
-        return self.db.execute(stmt).scalars().first()
+        return (await self.db.execute(stmt)).scalars().first()
 
-    def get_by_numbers(self, farm_id: UUID, numbers: set[int]) -> list[Farmland]:
+    async def get_by_numbers(self, farm_id: UUID, numbers: set[int]) -> list[Farmland]:
         """
         Get a farm's farmlands matching any of the given numbers.
         :param farm_id: (UUID) the id of the farm.
@@ -49,9 +50,9 @@ class FarmlandRepository(Repository[Farmland]):
             .options(selectinload(Farmland.members), selectinload(Farmland.combined_into))
             .order_by(Farmland.number)
         )
-        return list(self.db.execute(stmt).scalars().all())
+        return list((await self.db.execute(stmt)).scalars().all())
 
-    def get_all_for_farm(self, farm_id: UUID, owned: bool | None = None) -> list[Farmland]:
+    async def get_all_for_farm(self, farm_id: UUID, owned: bool | None = None) -> list[Farmland]:
         """
         Get all farmlands for a farm, optionally filtered by ownership. Eager
         loads 'members' and 'combined_into' to avoid N+1 queries when listing.
@@ -69,7 +70,7 @@ class FarmlandRepository(Repository[Farmland]):
         if owned is not None:
             stmt = stmt.where(Farmland.owned == owned)
 
-        return list(self.db.execute(stmt).scalars().all())
+        return list((await self.db.execute(stmt)).scalars().all())
 
     def update_obj(self, farmland: Farmland, **kwargs) -> Farmland:
         """
@@ -92,7 +93,7 @@ class FarmlandRepository(Repository[Farmland]):
 
         return farmland
 
-    def create_from_map(
+    async def create_from_map(
         self, farm_id: UUID, farm_type: FarmTypes, farmlands: list[MapFarmlandModel]
     ) -> list[Farmland]:
         """
@@ -113,13 +114,13 @@ class FarmlandRepository(Repository[Farmland]):
             self.db.add(farmland)
             created.append(farmland)
 
-        self.db.flush()
+        await self.db.flush()
 
         if farm_type == FarmTypes.BASE:
             for farmland in created:
                 self.db.add(BaseGameFarmlandState(id=farmland.id))
 
-        self.db.flush()
+        await self.db.flush()
 
         return created
 

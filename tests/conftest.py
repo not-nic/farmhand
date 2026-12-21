@@ -2,14 +2,16 @@
 Pytest conftest.py containing test setup, TestClient Fixtures and other mocks.
 """
 
-from collections.abc import Generator
+from collections.abc import AsyncGenerator, Generator
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import NullPool
 
 from main import app
-from src.api.core.db import SessionLocal, engine
+from src.api.core.db import SessionLocal
 from src.api.core.db.models import User
 from src.api.core.db.models._model_base import SqlAlchemyBase
 from src.api.core.repositories import UserRepository
@@ -24,19 +26,23 @@ GITHUB_TESTING_USER = "github-testing-user"
 
 
 @pytest.fixture(scope="session")
-def db():
+async def db():
     """
     Fixture providing a database session
     :return: database session fixture.
     """
-    SqlAlchemyBase.metadata.drop_all(bind=engine)
-    SqlAlchemyBase.metadata.create_all(bind=engine)
+    # TestClient runs each request on its own event loop, so connections can't be pooled.
+    engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
+    SessionLocal.configure(bind=engine)
 
-    db = SessionLocal()
-    try:
+    async with engine.begin() as connection:
+        await connection.run_sync(SqlAlchemyBase.metadata.drop_all)
+        await connection.run_sync(SqlAlchemyBase.metadata.create_all)
+
+    async with SessionLocal() as db:
         yield db
-    finally:
-        db.close()
+
+    await engine.dispose()
 
 
 @pytest.fixture(scope="session")
@@ -49,38 +55,38 @@ def client(db, make_httpserver):
 
 
 @pytest.fixture(scope="session")
-def unit_test_user(db) -> Generator[User, Any]:
+async def unit_test_user(db) -> AsyncGenerator[User, Any]:
     """
     Fixture for creating a user in the 'SQLite test database'
     :return: The user object.
     """
     user_repository = UserRepository(db)
-    test_user = user_repository.create(
+    test_user = await user_repository.create(
         username=UNIT_TESTING_USER,
         password=Security.get_password_hash(UNIT_TESTING_PASSWORD),
         email_address="unit-test@mail.com",
         name="unit-tester",
     )
 
-    yield user_repository.get_by_id(test_user.id)
-    user_repository.delete(test_user)
+    yield await user_repository.get_by_id(test_user.id)
+    await user_repository.delete(test_user)
 
 
 @pytest.fixture(scope="session")
-def github_user(db) -> Generator[User, Any]:
+async def github_user(db) -> AsyncGenerator[User, Any]:
     """
     Fixture for creating a user in the 'SQLite test database'
     :return: The user object.
     """
     user_repository = UserRepository(db)
-    github_test_user = user_repository.create(
+    github_test_user = await user_repository.create(
         username=GITHUB_TESTING_USER,
         github_id=123456,
         email_address="github-user@github.com",
         name="github-user",
     )
-    yield user_repository.get_by_id(github_test_user.id)
-    user_repository.delete(github_test_user)
+    yield await user_repository.get_by_id(github_test_user.id)
+    await user_repository.delete(github_test_user)
 
 
 @pytest.fixture(scope="session")

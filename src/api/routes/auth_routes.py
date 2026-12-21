@@ -44,7 +44,7 @@ async def login(login_request: LoginRequest, db: SessionDep, response: Response)
     :return:
     """
     user_repository = UserRepository(db)
-    user: User = user_repository.get_by_username(login_request.username)
+    user: User = await user_repository.get_by_username(login_request.username)
 
     if not user or not Security.verify_password(login_request.password, user.password):
         raise HTTPException(
@@ -90,12 +90,12 @@ async def authenticate_github(request: Request, db: SessionDep) -> Response:
     response = await github.get("https://api.github.com/user", token=token)
 
     github_user = GithubUser(**response.json())
-    user = user_repository.get_by_github_id(github_user.id)
+    user = await user_repository.get_by_github_id(github_user.id)
 
     # Create user if it does not exist
     if not user:
         logger.info("[Github Auth]: User does not exist, creating a new user")
-        user_repository.create(
+        await user_repository.create(
             github_id=github_user.id,
             email_address=github_user.email,
             username=github_user.username,

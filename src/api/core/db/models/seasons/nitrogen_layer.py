@@ -38,7 +38,7 @@ class NitrogenLayer(SqlAlchemyBase):
         UUID, ForeignKey("season_farmlands.id", ondelete="CASCADE"), nullable=False
     )
     season_farmland: Mapped[SeasonFarmland] = relationship(
-        "SeasonFarmland", back_populates="layers"
+        "SeasonFarmland", back_populates="layers", lazy="raise"
     )
 
     role: Mapped[LayerRole] = mapped_column(Enum(LayerRole, native_enum=False), nullable=False)

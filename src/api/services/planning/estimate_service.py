@@ -4,7 +4,7 @@ Python module containing an Estimate Service to estimate a crop's yield and inco
 
 from __future__ import annotations
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.constants import FarmTypes, FertilizerTypes
 from src.api.core.db.models import Crop, Farmland
@@ -34,16 +34,16 @@ class EstimateService:
         self.nitrogen_plan = nitrogen_plan
 
     @classmethod
-    def from_db(cls, db: Session) -> EstimateService:
+    def from_db(cls, db: AsyncSession) -> EstimateService:
         """
         Create the service from a database session.
 
-        :param db: (Session) the database session.
+        :param db: (AsyncSession) the database session.
         :return: (EstimateService) the service.
         """
         return cls(SeasonPlanService.from_db(db), NitrogenPlanService.from_db(db))
 
-    def build_estimates(
+    async def build_estimates(
         self,
         farmland: Farmland,
         crop: Crop,
@@ -58,7 +58,7 @@ class EstimateService:
         :return: (MetricsResponseModel) the estimates.
         """
         if outstanding is None:
-            outstanding = self.season_plan.active_outstanding_flags(farmland)
+            outstanding = await self.season_plan.active_outstanding_flags(farmland)
 
         seed_plan = SeedCalculator(crop, farmland).build_plan()
         estimated_yield = YieldCalculator.calculate_yield(
@@ -68,7 +68,7 @@ class EstimateService:
 
         is_precision_farming = farmland.farm.farm_type == FarmTypes.PRECISION_FARMING
         if is_precision_farming:
-            top_up = self.nitrogen_plan.top_up_estimate(farmland, crop)
+            top_up = await self.nitrogen_plan.top_up_estimate(farmland, crop)
             fertilizer_usage = top_up.liters if top_up else 0.0
             fertilizer_costs = top_up.cost if top_up else 0.0
         else:

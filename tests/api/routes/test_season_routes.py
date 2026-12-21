@@ -60,11 +60,11 @@ class TestSeasonRoutes:
         assert result.json()["seasons"][0]["number"] == 1
         assert result.json()["seasons"][0]["status"] == "active"
 
-    def test_get_seasons_for_a_different_users_farm(self, client, session, farm_repository):
+    async def test_get_seasons_for_a_different_users_farm(self, client, session, farm_repository):
         """
         Test that getting seasons for a farm owned by a different user returns a 403.
         """
-        other_farm = farm_repository.create(
+        other_farm = await farm_repository.create(
             name="someone else's farm",
             description="description",
             map_name="map",
@@ -78,7 +78,7 @@ class TestSeasonRoutes:
             "detail": f"{UNIT_TESTING_USER} does not have access to this farm."
         }
 
-    def test_create_planned_season(
+    async def test_create_planned_season(
         self, client, session, farms, active_season, base_game_farmlands, season_farmland_repository
     ):
         """
@@ -92,7 +92,7 @@ class TestSeasonRoutes:
         assert result.json()["status"] == "planned"
 
         planned_season_id = UUID(result.json()["id"])
-        cards = season_farmland_repository.get_all_for_season(planned_season_id)
+        cards = await season_farmland_repository.get_all_for_season(planned_season_id)
         owned_numbers = {farmland.number for farmland in base_game_farmlands if farmland.owned}
 
         assert {card.farmland.number for card in cards} == owned_numbers
@@ -131,7 +131,7 @@ class TestSeasonRoutes:
         result = client.get(self.season_url(farm_id=farms[0].id, number=99))
         assert result.status_code == status.HTTP_404_NOT_FOUND
 
-    def test_start_season(
+    async def test_start_season(
         self, client, session, farms, active_season, base_game_farmlands, season_repository
     ):
         """
@@ -146,8 +146,9 @@ class TestSeasonRoutes:
         )
         assert start_result.status_code == status.HTTP_204_NO_CONTENT
 
-        completed_season = season_repository.get_by_number(farms[0].id, active_season.number)
-        new_active_season = season_repository.get_by_number(farms[0].id, planned_number)
+        await season_repository.refresh(active_season)
+        completed_season = await season_repository.get_by_number(farms[0].id, active_season.number)
+        new_active_season = await season_repository.get_by_number(farms[0].id, planned_number)
 
         assert completed_season.status == SeasonStatus.COMPLETED
         assert completed_season.completed_at is not None
@@ -340,7 +341,7 @@ class TestSeasonRoutes:
         )
         assert result.status_code == status.HTTP_404_NOT_FOUND
 
-    def test_update_season_farmland_card_creates_card_if_missing(
+    async def test_update_season_farmland_card_creates_card_if_missing(
         self, client, session, farms, active_season, base_game_farmlands, farmland_repository
     ):
         """
@@ -348,7 +349,7 @@ class TestSeasonRoutes:
         creates it.
         """
         unowned = next(farmland for farmland in base_game_farmlands if not farmland.owned)
-        farmland_repository.update(unowned, owned=True)
+        await farmland_repository.update(unowned, owned=True)
 
         result = client.put(
             f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}"
@@ -460,9 +461,9 @@ class TestSeasonRoutes:
         crop_repository = CropRepository(db)
         estimate_service = EstimateService.from_db(db)
 
-        farmland = farmland_repository.get_farmland_by_number(1, farms[0].id)
-        crop = crop_repository.get_by_fruit_type(farms[0].id, "WHEAT")
-        expected_estimates = estimate_service.build_estimates(farmland, crop)
+        farmland = await farmland_repository.get_farmland_by_number(1, farms[0].id)
+        crop = await crop_repository.get_by_fruit_type(farms[0].id, "WHEAT")
+        expected_estimates = await estimate_service.build_estimates(farmland, crop)
 
         assert metrics["estimates"]["potential_yield"] == (
             expected_estimates.estimated_yield.potential_yield
@@ -496,7 +497,7 @@ class TestSeasonRoutes:
         crops_in_split = {entry["crop"] for entry in result.json()["crop_split"]}
         assert crops_in_split == {"WHEAT"}
 
-    def test_update_season_farmland_card_for_a_member_farmland_returns_409(
+    async def test_update_season_farmland_card_for_a_member_farmland_returns_409(
         self, client, session, farms, active_season, base_game_farmlands, farmland_repository
     ):
         """
@@ -505,7 +506,7 @@ class TestSeasonRoutes:
         """
         main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
         member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
-        farmland_repository.update(member, combined_into_id=main.id)
+        await farmland_repository.update(member, combined_into_id=main.id)
 
         result = client.put(
             f"{self.season_url(farm_id=farms[0].id, number=active_season.number)}"
@@ -515,7 +516,7 @@ class TestSeasonRoutes:
 
         assert result.status_code == status.HTTP_409_CONFLICT
 
-    def test_create_planned_season_skips_member_farmlands(
+    async def test_create_planned_season_skips_member_farmlands(
         self,
         client,
         session,
@@ -531,17 +532,17 @@ class TestSeasonRoutes:
         """
         main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
         member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
-        farmland_repository.update(member, combined_into_id=main.id)
+        await farmland_repository.update(member, combined_into_id=main.id)
 
         result = client.post(self.season_url(farm_id=farms[0].id))
         assert result.status_code == status.HTTP_201_CREATED
 
         planned_season_id = UUID(result.json()["id"])
-        cards = season_farmland_repository.get_all_for_season(planned_season_id)
+        cards = await season_farmland_repository.get_all_for_season(planned_season_id)
 
         assert {card.farmland.number for card in cards} == {main.number}
 
-    def test_start_season_skips_member_farmlands(
+    async def test_start_season_skips_member_farmlands(
         self,
         client,
         session,
@@ -558,29 +559,29 @@ class TestSeasonRoutes:
         """
         main = next(farmland for farmland in base_game_farmlands if farmland.number == 1)
         member = next(farmland for farmland in base_game_farmlands if farmland.number == 2)
-        farmland_repository.update(member, combined_into_id=main.id)
+        await farmland_repository.update(member, combined_into_id=main.id)
 
         create_result = client.post(self.season_url(farm_id=farms[0].id))
         planned_number = create_result.json()["number"]
-        planned_season = season_repository.get_by_number(farms[0].id, planned_number)
+        planned_season = await season_repository.get_by_number(farms[0].id, planned_number)
 
         # the member's card was never created for the planned season either, so
         # delete the active season's card to simulate a fresh combined group.
-        active_card = season_farmland_repository.get_by_season_and_farmland(
+        active_card = await season_farmland_repository.get_by_season_and_farmland(
             active_season.id, member.id
         )
         if active_card is not None:
-            season_farmland_repository.delete(active_card)
+            await season_farmland_repository.delete(active_card)
 
         start_result = client.post(
             self.season_url(farm_id=farms[0].id, number=planned_number, suffix="/start")
         )
         assert start_result.status_code == status.HTTP_204_NO_CONTENT
 
-        cards = season_farmland_repository.get_all_for_season(planned_season.id)
+        cards = await season_farmland_repository.get_all_for_season(planned_season.id)
         assert {card.farmland.number for card in cards} == {main.number}
 
-    def test_create_planned_season_skips_marked_land(
+    async def test_create_planned_season_skips_marked_land(
         self, client, session, farms, active_season, base_game_farmlands, farmland_repository
     ):
         """
@@ -592,7 +593,7 @@ class TestSeasonRoutes:
         :param base_game_farmlands: (list[Farmland]) base game farmlands fixture.
         :param farmland_repository: (FarmlandRepository) farmland repository fixture.
         """
-        farmland_repository.update(base_game_farmlands[1], type=FarmlandType.MEADOW)
+        await farmland_repository.update(base_game_farmlands[1], type=FarmlandType.MEADOW)
 
         result = client.post(self.season_url(farm_id=farms[0].id))
         board = client.get(self.season_url(farm_id=farms[0].id, number=result.json()["number"]))
@@ -600,7 +601,7 @@ class TestSeasonRoutes:
 
         assert base_game_farmlands[1].number not in card_numbers
 
-    def test_start_season_skips_marked_land(
+    async def test_start_season_skips_marked_land(
         self, client, session, farms, active_season, base_game_farmlands, farmland_repository
     ):
         """
@@ -612,7 +613,7 @@ class TestSeasonRoutes:
         :param base_game_farmlands: (list[Farmland]) base game farmlands fixture.
         :param farmland_repository: (FarmlandRepository) farmland repository fixture.
         """
-        farmland_repository.update(base_game_farmlands[1], type=FarmlandType.MEADOW)
+        await farmland_repository.update(base_game_farmlands[1], type=FarmlandType.MEADOW)
 
         create_result = client.post(self.season_url(farm_id=farms[0].id))
         planned_number = create_result.json()["number"]

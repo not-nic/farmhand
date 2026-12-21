@@ -45,7 +45,7 @@ class Farmland(SqlAlchemyBase):
 
     id: Mapped[UUID] = mapped_column(UUID, primary_key=True, default=uuid4)
     farm_id: Mapped[UUID] = mapped_column(UUID, ForeignKey("farms.id"), nullable=False)
-    farm: Mapped[Farm] = relationship("Farm", back_populates="farmlands")
+    farm: Mapped[Farm] = relationship("Farm", back_populates="farmlands", lazy="selectin")
 
     number: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
     name: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -76,11 +76,14 @@ class Farmland(SqlAlchemyBase):
         remote_side=[id],
         back_populates="members",
         foreign_keys=[combined_into_id],
+        lazy="selectin",
     )
     members: Mapped[list[Farmland]] = relationship(
         "Farmland",
         back_populates="combined_into",
         foreign_keys=[combined_into_id],
+        lazy="selectin",
+        join_depth=2,
     )
 
     base_game_state: Mapped[BaseGameFarmlandState] = relationship(
@@ -88,6 +91,7 @@ class Farmland(SqlAlchemyBase):
         back_populates="farmland",
         uselist=False,
         cascade="all, delete-orphan",
+        lazy="selectin",
     )
 
     season_farmlands: Mapped[list[SeasonFarmland]] = relationship(

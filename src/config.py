@@ -75,7 +75,7 @@ class TestSettings(BaseSettingsConfig):
     JWT_SECRET_KEY: str = "unit-testing"
     FRONTEND_REDIRECT_URL: str = "/docs"
 
-    DATABASE_URL: str = "sqlite:///./instance/testdb.sqlite"
+    DATABASE_URL: str = "sqlite+aiosqlite:///./instance/testdb.sqlite"
 
 
 def get_settings() -> BaseSettingsConfig:

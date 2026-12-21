@@ -4,7 +4,7 @@ TaskBoard Service Module for managing a farm's task boards and their columns.
 
 from uuid import UUID
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.constants import TaskBoardKind
 from src.api.core.db.models.tasks import TaskBoard, TaskColumn
@@ -23,37 +23,37 @@ class TaskBoardService:
     and the columns on each board.
     """
 
-    def __init__(self, db: Session):
+    def __init__(self, db: AsyncSession):
         self.db = db
         self.board_repository = TaskBoardRepository(db)
         self.column_repository = TaskColumnRepository(db)
         self.task_repository = TaskRepository(db)
 
-    def get_boards(self, farm_id: UUID) -> list[TaskBoard]:
+    async def get_boards(self, farm_id: UUID) -> list[TaskBoard]:
         """
         Get every board for a farm, with its columns, ordered by position.
         :param farm_id: the id of the farm.
         :return: a list of boards.
         """
-        return self.board_repository.get_all_for_farm(farm_id)
+        return await self.board_repository.get_all_for_farm(farm_id)
 
-    def get_board_by_id(self, board_id: UUID) -> TaskBoard | None:
+    async def get_board_by_id(self, board_id: UUID) -> TaskBoard | None:
         """
         Get a board by its ID.
         :param board_id: the id of the board.
         :return: (TaskBoard) the board if it exists.
         """
-        return self.board_repository.get_by_id(board_id)
+        return await self.board_repository.get_by_id(board_id)
 
-    def get_column_by_id(self, column_id: UUID) -> TaskColumn | None:
+    async def get_column_by_id(self, column_id: UUID) -> TaskColumn | None:
         """
         Get a column by its ID.
         :param column_id: the id of the column.
         :return: (TaskColumn) the column if it exists.
         """
-        return self.column_repository.get_by_id(column_id)
+        return await self.column_repository.get_by_id(column_id)
 
-    def create_board(
+    async def create_board(
         self, farm_id: UUID, name: str, kind: TaskBoardKind, columns: list[TaskColumnRequest]
     ) -> TaskBoard:
         """
@@ -65,10 +65,10 @@ class TaskBoardService:
         :param columns: the board's columns, in order.
         :return: the newly created board, with its columns.
         """
-        position = self.board_repository.get_max_position(farm_id) + 1
+        position = await self.board_repository.get_max_position(farm_id) + 1
         board = TaskBoard(farm_id=farm_id, name=name, kind=kind, position=position)
         self.db.add(board)
-        self.db.flush()
+        await self.db.flush()
 
         for col_position, column in enumerate(columns):
             self.db.add(
@@ -80,27 +80,27 @@ class TaskBoardService:
                 )
             )
 
-        self.db.commit()
-        self.db.refresh(board)
+        await self.db.commit()
+        await self.db.refresh(board)
         return board
 
-    def update_board(self, board: TaskBoard, name: str | None = None) -> None:
+    async def update_board(self, board: TaskBoard, name: str | None = None) -> None:
         """
         Update a board's name.
         :param board: the board to update.
         :param name: the new name.
         """
         if name is not None:
-            self.board_repository.update(board, name=name)
+            await self.board_repository.update(board, name=name)
 
-    def delete_board(self, board: TaskBoard) -> None:
+    async def delete_board(self, board: TaskBoard) -> None:
         """
         Delete a board.
         :param board: the board to delete.
         """
-        self.board_repository.delete(board)
+        await self.board_repository.delete(board)
 
-    def create_column(self, board: TaskBoard, name: str, is_done: bool = False) -> TaskColumn:
+    async def create_column(self, board: TaskBoard, name: str, is_done: bool = False) -> TaskColumn:
         """
         Create a new column on a board, appended after its existing columns.
         :param board: the board the column belongs to.
@@ -108,12 +108,12 @@ class TaskBoardService:
         :param is_done: whether tasks in this column are considered complete.
         :return: the newly created column.
         """
-        position = self.column_repository.get_max_position(board.id) + 1
-        return self.column_repository.create(
+        position = await self.column_repository.get_max_position(board.id) + 1
+        return await self.column_repository.create(
             board_id=board.id, name=name, position=position, is_done=is_done
         )
 
-    def update_column(
+    async def update_column(
         self, column: TaskColumn, name: str | None = None, is_done: bool | None = None
     ) -> None:
         """
@@ -130,9 +130,9 @@ class TaskBoardService:
             update_data["is_done"] = is_done
 
         if update_data:
-            self.column_repository.update(column, **update_data)
+            await self.column_repository.update(column, **update_data)
 
-    def delete_column(self, column: TaskColumn, move_to: UUID | None = None) -> None:
+    async def delete_column(self, column: TaskColumn, move_to: UUID | None = None) -> None:
         """
         Delete a column, moving its tasks to another column on the same board
         first if it has any.
@@ -141,25 +141,25 @@ class TaskBoardService:
         :raises: LookupError if 'move_to' doesn't exist or belongs to a different board.
         :raises: ValueError if the column has tasks and no 'move_to' is given.
         """
-        tasks = self.task_repository.get_all_for_column(column.id)
+        tasks = await self.task_repository.get_all_for_column(column.id)
 
         if tasks:
             if move_to is None:
                 raise ValueError("Column has tasks, specify 'move_to' to move them first.")
 
-            target = self.column_repository.get_by_id(move_to)
+            target = await self.column_repository.get_by_id(move_to)
             if not target or target.board_id != column.board_id:
                 raise LookupError(f"Column '{move_to}' not found on this board.")
 
-            next_position = self.task_repository.get_max_position(target.id) + 1
+            next_position = await self.task_repository.get_max_position(target.id) + 1
             for offset, task in enumerate(tasks):
-                self.task_repository.update(
+                await self.task_repository.update(
                     task, column_id=target.id, position=next_position + offset
                 )
 
-        self.column_repository.delete(column)
+        await self.column_repository.delete(column)
 
-    def reorder_columns(self, board: TaskBoard, column_ids: list[UUID]) -> None:
+    async def reorder_columns(self, board: TaskBoard, column_ids: list[UUID]) -> None:
         """
         Reorder a board's columns to match the given order.
         :param board: the board whose columns are being reordered.
@@ -173,9 +173,9 @@ class TaskBoardService:
 
         columns_by_id = {column.id: column for column in board.columns}
         for position, column_id in enumerate(column_ids):
-            self.column_repository.update(columns_by_id[column_id], position=position)
+            await self.column_repository.update(columns_by_id[column_id], position=position)
 
-    def get_board_detail(
+    async def get_board_detail(
         self,
         board: TaskBoard,
         farmland_id: UUID | None = None,
@@ -189,7 +189,7 @@ class TaskBoardService:
         :param season_id: only tasks linked to this season.
         :return: the board detail response model.
         """
-        tasks = self.task_repository.get_tasks(
+        tasks = await self.task_repository.get_tasks(
             board_id=board.id, farmland_id=farmland_id, season_id=season_id
         )
 

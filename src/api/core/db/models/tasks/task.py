@@ -42,27 +42,27 @@ class Task(SqlAlchemyBase):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, nullable=False)
 
     farm_id: Mapped[UUID] = mapped_column(UUID, ForeignKey("farms.id"), nullable=False)
-    farm: Mapped[Farm] = relationship("Farm", back_populates="tasks")
+    farm: Mapped[Farm] = relationship("Farm", back_populates="tasks", lazy="raise")
 
     board_id: Mapped[UUID] = mapped_column(
         UUID, ForeignKey("task_boards.id", ondelete="CASCADE"), nullable=False
     )
-    board: Mapped[TaskBoard] = relationship("TaskBoard", back_populates="tasks")
+    board: Mapped[TaskBoard] = relationship("TaskBoard", back_populates="tasks", lazy="raise")
 
     column_id: Mapped[UUID] = mapped_column(UUID, ForeignKey("task_columns.id"), nullable=False)
-    column: Mapped[TaskColumn] = relationship("TaskColumn", back_populates="tasks")
+    column: Mapped[TaskColumn] = relationship("TaskColumn", back_populates="tasks", lazy="selectin")
 
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     farmland_id: Mapped[UUID | None] = mapped_column(
         UUID, ForeignKey("farmlands.id", ondelete="SET NULL"), nullable=True
     )
-    farmland: Mapped[Farmland | None] = relationship("Farmland")
+    farmland: Mapped[Farmland | None] = relationship("Farmland", lazy="raise")
 
     season_id: Mapped[UUID | None] = mapped_column(
         UUID, ForeignKey("seasons.id", ondelete="SET NULL"), nullable=True
     )
-    season: Mapped[Season | None] = relationship("Season")
+    season: Mapped[Season | None] = relationship("Season", lazy="raise")
 
     @property
     def completed(self) -> bool:

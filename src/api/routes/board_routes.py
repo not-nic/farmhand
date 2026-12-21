@@ -49,7 +49,7 @@ async def get_boards(db: SessionDep, current_farm: CurrentFarm) -> TaskBoardsRes
     :param current_farm: the farm to get boards for
     :return: (TaskBoardsResponse) the farm's boards and their count.
     """
-    boards = TaskBoardService(db).get_boards(current_farm.id)
+    boards = await TaskBoardService(db).get_boards(current_farm.id)
     board_responses = [TaskBoardResponse.model_validate(board) for board in boards]
     return TaskBoardsResponse(boards=board_responses, count=len(board_responses))
 
@@ -65,7 +65,7 @@ async def create_board(
     :param board: the board request model, including its columns
     :return: (TaskBoardResponse) the newly created board, with its columns.
     """
-    new_board = TaskBoardService(db).create_board(
+    new_board = await TaskBoardService(db).create_board(
         farm_id=current_farm.id, name=board.name, kind=board.kind, columns=board.columns
     )
     return TaskBoardResponse.model_validate(new_board)
@@ -88,7 +88,7 @@ async def get_board(
     :param season_id: filter to only tasks linked to this season.
     :return: (TaskBoardDetailResponse) the board, its columns and tasks.
     """
-    return TaskBoardService(db).get_board_detail(
+    return await TaskBoardService(db).get_board_detail(
         board, farmland_id=farmland_id, season_id=season_id
     )
 
@@ -107,7 +107,7 @@ async def update_board(
     :param board: the board dependency
     :param board_update: the board update request model
     """
-    TaskBoardService(db).update_board(board, name=board_update.name)
+    await TaskBoardService(db).update_board(board, name=board_update.name)
 
 
 @router.delete("/{board_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -122,7 +122,7 @@ async def delete_board(
     :param db: database session dependency
     :param board: the board dependency
     """
-    TaskBoardService(db).delete_board(board)
+    await TaskBoardService(db).delete_board(board)
 
 
 @router.post("/{board_id}/columns", status_code=status.HTTP_201_CREATED)
@@ -140,7 +140,9 @@ async def create_column(
     :param column: the column request model
     :return: (TaskColumnResponse) the newly created column.
     """
-    new_column = TaskBoardService(db).create_column(board, name=column.name, is_done=column.is_done)
+    new_column = await TaskBoardService(db).create_column(
+        board, name=column.name, is_done=column.is_done
+    )
     return TaskColumnResponse.model_validate(new_column)
 
 
@@ -160,7 +162,7 @@ async def reorder_columns(
     :raises: HTTPException 422 if the ids given don't exactly match the board's columns.
     """
     try:
-        TaskBoardService(db).reorder_columns(board, order.column_ids)
+        await TaskBoardService(db).reorder_columns(board, order.column_ids)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc))
 
@@ -181,7 +183,7 @@ async def update_column(
     :param column: the column dependency
     :param column_update: the column update request model
     """
-    TaskBoardService(db).update_column(
+    await TaskBoardService(db).update_column(
         column, name=column_update.name, is_done=column_update.is_done
     )
 
@@ -205,7 +207,7 @@ async def delete_column(
     the column has tasks and no 'move_to' is given.
     """
     try:
-        TaskBoardService(db).delete_column(column, move_to=move_to)
+        await TaskBoardService(db).delete_column(column, move_to=move_to)
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     except ValueError as exc:

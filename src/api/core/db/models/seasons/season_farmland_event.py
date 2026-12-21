@@ -37,7 +37,7 @@ class SeasonFarmlandEvent(SqlAlchemyBase):
         UUID, ForeignKey("season_farmlands.id", ondelete="CASCADE"), nullable=False
     )
     season_farmland: Mapped[SeasonFarmland] = relationship(
-        "SeasonFarmland", back_populates="events"
+        "SeasonFarmland", back_populates="events", lazy="raise"
     )
 
     kind: Mapped[FieldEventKind] = mapped_column(

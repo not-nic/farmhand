@@ -57,7 +57,7 @@ async def get_season_plan(
     :param season: the season to get the plan for
     :return: (SeasonPlanResponse) the season's planning table.
     """
-    return SeasonPlanService.from_db(db).build_season_plan(season)
+    return await SeasonPlanService.from_db(db).build_season_plan(season)
 
 
 @router.get(
@@ -81,7 +81,7 @@ async def get_farmland_plan(
     :raises: HTTPException 404 if the farmland or its season doesn't exist.
     """
     try:
-        return SeasonPlanService.from_db(db).build_farmland_plan(season, farmland_number)
+        return await SeasonPlanService.from_db(db).build_farmland_plan(season, farmland_number)
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
 
@@ -110,8 +110,10 @@ async def update_nitrogen_plan(
         if the layers are invalid for the farm, 409 if a layer is applied.
     """
     try:
-        season_farmland = SeasonPlanService.from_db(db).get_season_farmland(season, farmland_number)
-        return NitrogenPlanService.from_db(db).update(season_farmland, nitrogen_update)
+        season_farmland = await SeasonPlanService.from_db(db).get_season_farmland(
+            season, farmland_number
+        )
+        return await NitrogenPlanService.from_db(db).update(season_farmland, nitrogen_update)
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     except NitrogenPlanLockedError as exc:
@@ -145,7 +147,7 @@ async def create_season_farmland_event(
         doesn't exist, 409 if the event is already recorded.
     """
     try:
-        return SeasonPlanService.from_db(db).create_event(
+        return await SeasonPlanService.from_db(db).create_event(
             season,
             farmland_number,
             event_request.kind,
@@ -182,6 +184,6 @@ async def delete_season_farmland_event(
         doesn't exist.
     """
     try:
-        return SeasonPlanService.from_db(db).delete_event(season, farmland_number, event_id)
+        return await SeasonPlanService.from_db(db).delete_event(season, farmland_number, event_id)
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.constants import FarmTypes, FieldEventKind
 from src.api.core.db.models import Crop, Farmland, SeasonFarmland
@@ -75,11 +75,11 @@ class NitrogenPlanService:
         self.layers = layers
 
     @classmethod
-    def from_db(cls, db: Session) -> NitrogenPlanService:
+    def from_db(cls, db: AsyncSession) -> NitrogenPlanService:
         """
         Create the service from a database session.
 
-        :param db: (Session) the database session.
+        :param db: (AsyncSession) the database session.
         :return: (NitrogenPlanService) the service.
         """
         return cls(
@@ -147,7 +147,7 @@ class NitrogenPlanService:
             source_options=SourceOptionsResponse(organic=organic_sources, top_up=top_up_sources),
         )
 
-    def update(
+    async def update(
         self, season_farmland: SeasonFarmland, update: NitrogenPlanUpdate
     ) -> NitrogenPlanResponse:
         """
@@ -191,16 +191,17 @@ class NitrogenPlanService:
         )
 
         if update.chopped_straw is not None:
-            self.season_farmlands.update(season_farmland, chopped_straw=update.chopped_straw)
+            await self.season_farmlands.update(season_farmland, chopped_straw=update.chopped_straw)
 
         keep_ids = {layer.id for layer in stored_layers if layer.id in applied_events}
-        self.layers.delete_for_season_farmland(season_farmland.id, keep_ids)
-        self.layers.bulk_create(season_farmland.id, layer_values)
-        self.season_farmlands.save()
+        await self.layers.delete_for_season_farmland(season_farmland.id, keep_ids)
+        await self.layers.bulk_create(season_farmland.id, layer_values)
+        await self.season_farmlands.save()
+        await self.season_farmlands.refresh(season_farmland, ["layers"])
 
         return self.response(season_farmland, self.plan(season_farmland))
 
-    def apply_layer(
+    async def apply_layer(
         self, season_farmland: SeasonFarmland, layer_id: UUID | None, pass_number: int | None
     ) -> None:
         """
@@ -219,7 +220,7 @@ class NitrogenPlanService:
 
         stored_layers = season_farmland.layers
         if not stored_layers:
-            stored_layers = self._save_default_layers(season_farmland)
+            stored_layers = await self._save_default_layers(season_farmland)
 
         if layer_id is not None:
             db_layer = next((layer for layer in stored_layers if layer.id == layer_id), None)
@@ -246,11 +247,11 @@ class NitrogenPlanService:
             kg_per_zone=computed.kg_per_zone,
             total_kg=computed.total_kg,
         )
-        self.events.create_event(
+        await self.events.create_event(
             season_farmland.id, FieldEventKind.NITROGEN_APPLIED, payload.model_dump(mode="json")
         )
 
-    def top_up_estimate(self, farmland: Farmland, crop: Crop) -> NitrogenLayer | None:
+    async def top_up_estimate(self, farmland: Farmland, crop: Crop) -> NitrogenLayer | None:
         """
         Estimate a farmland's top-up fertiliser layer for a crop.
 
@@ -262,9 +263,9 @@ class NitrogenPlanService:
         cover_crop = False
         passes = self._default_passes(farmland.organic)
 
-        active_season = self.seasons.get_active(farmland.farm_id)
+        active_season = await self.seasons.get_active(farmland.farm_id)
         if active_season is not None:
-            season_farmland = self.season_farmlands.get_by_season_and_farmland(
+            season_farmland = await self.season_farmlands.get_by_season_and_farmland(
                 active_season.id, farmland.id
             )
             if season_farmland is not None:
@@ -424,7 +425,9 @@ class NitrogenPlanService:
                     "The top-up amount can't be edited while an organic layer is applied."
                 )
 
-    def _save_default_layers(self, season_farmland: SeasonFarmland) -> list[NitrogenLayerModel]:
+    async def _save_default_layers(
+        self, season_farmland: SeasonFarmland
+    ) -> list[NitrogenLayerModel]:
         """
         Save a farmland's default nitrogen layers.
 
@@ -445,8 +448,8 @@ class NitrogenPlanService:
             )
             for index, spec in enumerate(default_passes, start=1)
         ]
-        self.layers.delete_for_season_farmland(season_farmland.id, set())
-        return self.layers.bulk_create(season_farmland.id, layer_values)
+        await self.layers.delete_for_season_farmland(season_farmland.id, set())
+        return await self.layers.bulk_create(season_farmland.id, layer_values)
 
     def _layer_values_for_update(
         self,

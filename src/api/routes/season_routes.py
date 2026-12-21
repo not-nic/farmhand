@@ -43,7 +43,7 @@ async def get_seasons(db: SessionDep, current_farm: CurrentFarm) -> SeasonsRespo
     :return: (SeasonsResponse) the farm's seasons and their count.
     """
     season_service = SeasonService(db)
-    seasons = season_service.get_seasons(current_farm.id)
+    seasons = await season_service.get_seasons(current_farm.id)
     return SeasonsResponse(
         seasons=[SeasonResponse.model_validate(season) for season in seasons], count=len(seasons)
     )
@@ -61,7 +61,7 @@ async def create_planned_season(db: SessionDep, current_farm: CurrentFarm) -> Se
     """
     try:
         season_service = SeasonService(db)
-        season = season_service.create_planned_season(current_farm)
+        season = await season_service.create_planned_season(current_farm)
         return SeasonResponse.model_validate(season)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
@@ -85,7 +85,7 @@ async def get_season_board(
     :return: (SeasonBoardResponse) the season and its cards.
     """
     season_service = SeasonService(db)
-    cards = season_service.get_board(season)
+    cards = await season_service.get_board(season)
     return SeasonBoardResponse(**SeasonResponse.model_validate(season).model_dump(), cards=cards)
 
 
@@ -107,7 +107,7 @@ async def start_season(
     """
     try:
         season_service = SeasonService(db)
-        season_service.start_season(current_farm, season)
+        await season_service.start_season(current_farm, season)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
 
@@ -134,7 +134,7 @@ async def get_season_farmland_card(
     """
     try:
         season_service = SeasonService(db)
-        return season_service.get_card(season, farmland_number)
+        return await season_service.get_card(season, farmland_number)
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
 
@@ -165,7 +165,7 @@ async def update_season_farmland_card(
     """
     try:
         season_service = SeasonService(db)
-        return season_service.update_card(season, farmland_number, card_update)
+        return await season_service.update_card(season, farmland_number, card_update)
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     except ValueError as exc:

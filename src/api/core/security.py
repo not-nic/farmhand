@@ -57,7 +57,9 @@ class Security:
         return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
     @staticmethod
-    def get_user_by_auth_type(token: TokenModel, user_repository: UserRepository) -> User | None:
+    async def get_user_by_auth_type(
+        token: TokenModel, user_repository: UserRepository
+    ) -> User | None:
         """
         Get a user based on the auth claim in the JWT Token.
         :param token: The JWT token values
@@ -65,10 +67,10 @@ class Security:
         :return: (User) if it exists for the matching auth type.
         """
         if token.auth_type == AuthTypes.DEFAULT:
-            return user_repository.get_by_id(token.id)
+            return await user_repository.get_by_id(token.id)
 
         if token.auth_type == AuthTypes.GITHUB:
-            return user_repository.get_by_github_id(token.id)
+            return await user_repository.get_by_github_id(token.id)
 
         return None
 

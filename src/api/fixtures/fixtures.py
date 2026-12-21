@@ -17,7 +17,7 @@ class Fixtures:
     """
 
     @staticmethod
-    def create_service_user() -> User:
+    async def create_service_user() -> User:
         """
         Python fixture to create or update a service-user on startup of the application.
         If the service user already exists, update the username, email, and password.
@@ -31,16 +31,18 @@ class Fixtures:
             "name": "service-user",
         }
 
-        with db_session() as session:
+        async with db_session() as session:
             user_repository = UserRepository(session)
-            service_user = user_repository.get_by_username(username=settings.SERVICE_USER_USERNAME)
+            service_user = await user_repository.get_by_username(
+                username=settings.SERVICE_USER_USERNAME
+            )
 
             if not service_user:
                 logger.info("Creating service user...")
-                service_user = user_repository.create(**user_data)
+                service_user = await user_repository.create(**user_data)
                 logger.info("Service user created - %s", service_user.email_address)
             else:
                 logger.info("Service user already exists, updating values if changed.")
-                user_repository.update(service_user, **user_data)
+                await user_repository.update(service_user, **user_data)
 
             return service_user

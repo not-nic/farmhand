@@ -60,13 +60,13 @@ class TestBoardRoutes:
         ]
         assert fieldwork["columns"][-1]["is_done"] is True
 
-    def test_get_boards_for_a_different_users_farm_returns_403(
+    async def test_get_boards_for_a_different_users_farm_returns_403(
         self, client, session, farm_repository
     ):
         """
         Test that getting boards for a farm owned by a different user returns a 403.
         """
-        other_farm = farm_repository.create(
+        other_farm = await farm_repository.create(
             name="someone else's farm", description="d", map_name="map", owner_id=uuid4()
         )
         result = client.get(self.boards_url(farm_id=other_farm.id))
@@ -101,13 +101,13 @@ class TestBoardRoutes:
         assert [column["position"] for column in columns] == [0, 1, 2]
         assert [column["is_done"] for column in columns] == [False, False, True]
 
-    def test_create_board_for_a_different_users_farm_returns_403(
+    async def test_create_board_for_a_different_users_farm_returns_403(
         self, client, session, farm_repository
     ):
         """
         Test that creating a board for a farm owned by a different user returns a 403.
         """
-        other_farm = farm_repository.create(
+        other_farm = await farm_repository.create(
             name="someone else's farm", description="d", map_name="map", owner_id=uuid4()
         )
         payload = {"name": "Maintenance", "kind": "general", "columns": [{"name": "To do"}]}
@@ -176,7 +176,7 @@ class TestBoardRoutes:
         assert result.json()["id"] == str(general_board.id)
         assert len(result.json()["tasks"]) == len(tasks)
 
-    def test_get_board_detail_filtered_by_farmland_id(
+    async def test_get_board_detail_filtered_by_farmland_id(
         self, client, session, farm, db, general_board, base_game_farmland
     ):
         """
@@ -185,14 +185,14 @@ class TestBoardRoutes:
         task_service = TaskService(db)
         todo_column = next(column for column in general_board.columns if not column.is_done)
 
-        task_service.create_task(
+        await task_service.create_task(
             "Linked task",
             farm_id=farm.id,
             board_id=general_board.id,
             column_id=todo_column.id,
             farmland_id=base_game_farmland.id,
         )
-        task_service.create_task(
+        await task_service.create_task(
             "Unlinked task", farm_id=farm.id, board_id=general_board.id, column_id=todo_column.id
         )
 
@@ -205,11 +205,13 @@ class TestBoardRoutes:
         assert len(result.json()["tasks"]) == 1
         assert result.json()["tasks"][0]["content"] == "Linked task"
 
-    def test_get_board_for_a_different_farm_returns_403(self, client, session, farm, farms, db):
+    async def test_get_board_for_a_different_farm_returns_403(
+        self, client, session, farm, farms, db
+    ):
         """
         Test that a board can't be fetched through a different farm's id.
         """
-        other_board = TaskBoardService(db).get_boards(farms[1].id)[0]
+        other_board = (await TaskBoardService(db).get_boards(farms[1].id))[0]
 
         result = client.get(self.boards_url(farm_id=farm.id, board_id=other_board.id))
         assert result.status_code == status.HTTP_403_FORBIDDEN

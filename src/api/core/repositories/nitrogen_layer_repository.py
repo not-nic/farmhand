@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.core.db.models.seasons import NitrogenLayer
 from src.api.core.repositories import Repository
@@ -31,10 +31,10 @@ class NitrogenLayerRepository(Repository[NitrogenLayer]):
     NitrogenLayer Repository for interacting with the DB and making queries.
     """
 
-    def __init__(self, db: Session):
+    def __init__(self, db: AsyncSession):
         super().__init__(db, NitrogenLayer)
 
-    def get_all_for_season_farmland(self, season_farmland_id: UUID) -> list[NitrogenLayer]:
+    async def get_all_for_season_farmland(self, season_farmland_id: UUID) -> list[NitrogenLayer]:
         """
         Get a season farmland's configured nitrogen layers, ordered by pass number.
         :param season_farmland_id: the id of the season farmland.
@@ -45,21 +45,23 @@ class NitrogenLayerRepository(Repository[NitrogenLayer]):
             .where(NitrogenLayer.season_farmland_id == season_farmland_id)
             .order_by(NitrogenLayer.pass_number)
         )
-        return list(self.db.execute(stmt).scalars().all())
+        return list((await self.db.execute(stmt)).scalars().all())
 
-    def delete_for_season_farmland(self, season_farmland_id: UUID, keep_ids: set[UUID]) -> None:
+    async def delete_for_season_farmland(
+        self, season_farmland_id: UUID, keep_ids: set[UUID]
+    ) -> None:
         """
         Delete a season farmland's nitrogen layers other than keep_ids, without committing.
 
         :param season_farmland_id: (UUID) the id of the season farmland.
         :param keep_ids: (set[UUID]) the ids of layers to keep.
         """
-        for layer in self.get_all_for_season_farmland(season_farmland_id):
+        for layer in await self.get_all_for_season_farmland(season_farmland_id):
             if layer.id not in keep_ids:
-                self.db.delete(layer)
-        self.db.flush()
+                await self.db.delete(layer)
+        await self.db.flush()
 
-    def bulk_create(
+    async def bulk_create(
         self, season_farmland_id: UUID, layers: list[NitrogenLayerValues]
     ) -> list[NitrogenLayer]:
         """
@@ -80,5 +82,5 @@ class NitrogenLayerRepository(Repository[NitrogenLayer]):
             )
             self.db.add(db_layer)
             created.append(db_layer)
-        self.db.flush()
+        await self.db.flush()
         return created

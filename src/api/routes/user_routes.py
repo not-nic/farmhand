@@ -48,8 +48,8 @@ async def create_user(user_create: UserCreate, db: SessionDep) -> dict:
     """
     user_repository = UserRepository(db)
 
-    exists_by_username = user_repository.get_by_username(user_create.username)
-    exists_by_email = user_repository.get_by_email(user_create.email_address)
+    exists_by_username = await user_repository.get_by_username(user_create.username)
+    exists_by_email = await user_repository.get_by_email(user_create.email_address)
 
     if exists_by_username:
         raise HTTPException(
@@ -62,6 +62,6 @@ async def create_user(user_create: UserCreate, db: SessionDep) -> dict:
         )
 
     user_create.password = Security.get_password_hash(user_create.password)
-    user_repository.create(**user_create.model_dump())
+    await user_repository.create(**user_create.model_dump())
 
     return {"message": "Account created successfully"}

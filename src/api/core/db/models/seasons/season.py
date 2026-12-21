@@ -41,7 +41,7 @@ class Season(SqlAlchemyBase):
     farm_id: Mapped[UUID] = mapped_column(
         UUID, ForeignKey("farms.id", ondelete="CASCADE"), nullable=False
     )
-    farm: Mapped[Farm] = relationship("Farm", back_populates="seasons")
+    farm: Mapped[Farm] = relationship("Farm", back_populates="seasons", lazy="raise")
 
     number: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[SeasonStatus] = mapped_column(

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.constants import FarmTypes, FieldEventKind
 from src.api.core.db.models import Farmland, Season, SeasonFarmland
@@ -67,11 +67,11 @@ class SeasonPlanService:
         self.nitrogen = nitrogen
 
     @classmethod
-    def from_db(cls, db: Session) -> SeasonPlanService:
+    def from_db(cls, db: AsyncSession) -> SeasonPlanService:
         """
         Create the service from a database session.
 
-        :param db: (Session) the database session.
+        :param db: (AsyncSession) the database session.
         :return: (SeasonPlanService) the service.
         """
         return cls(
@@ -82,18 +82,22 @@ class SeasonPlanService:
             NitrogenPlanService.from_db(db),
         )
 
-    def build_season_plan(self, season: Season) -> SeasonPlanResponse:
+    async def build_season_plan(self, season: Season) -> SeasonPlanResponse:
         """
         Build a season's planning table.
 
         :param season: (Season) the season to plan.
         :return: (SeasonPlanResponse) the planning table.
         """
-        season_farmlands = self.season_farmlands.get_all_for_season(season.id)
-        rows = [self._build_row(season, season_farmland) for season_farmland in season_farmlands]
+        season_farmlands = await self.season_farmlands.get_all_for_season(season.id)
+        rows = [
+            await self._build_row(season, season_farmland) for season_farmland in season_farmlands
+        ]
         return SeasonPlanResponse(number=season.number, status=season.status, rows=rows)
 
-    def build_farmland_plan(self, season: Season, farmland_number: int) -> FarmlandPlanResponse:
+    async def build_farmland_plan(
+        self, season: Season, farmland_number: int
+    ) -> FarmlandPlanResponse:
         """
         Build a farmland's plan for a season.
 
@@ -102,7 +106,7 @@ class SeasonPlanService:
         :return: (FarmlandPlanResponse) the farmland's plan.
         :raises: LookupError if the farmland isn't in the season.
         """
-        season_farmland = self.get_season_farmland(season, farmland_number)
+        season_farmland = await self.get_season_farmland(season, farmland_number)
         farmland = season_farmland.farmland
 
         header = FarmlandPlanHeader(
@@ -117,14 +121,14 @@ class SeasonPlanService:
 
         return FarmlandPlanResponse(
             header=header,
-            rotation=self._build_rotation(season, farmland.id),
+            rotation=await self._build_rotation(season, farmland.id),
             nitrogen=self.nitrogen.response(season_farmland, nitrogen_result),
-            lime=self._lime_response(season, season_farmland),
-            flags=self._build_flags(season, season_farmland, nitrogen_result),
+            lime=await self._lime_response(season, season_farmland),
+            flags=await self._build_flags(season, season_farmland, nitrogen_result),
             notes=season_farmland.notes,
         )
 
-    def create_event(
+    async def create_event(
         self,
         season: Season,
         farmland_number: int,
@@ -144,21 +148,25 @@ class SeasonPlanService:
         :raises: LookupError if the farmland or layer doesn't exist.
         :raises: ValueError if the event is already recorded.
         """
-        season_farmland = self.get_season_farmland(season, farmland_number)
+        season_farmland = await self.get_season_farmland(season, farmland_number)
 
         if kind == FieldEventKind.NITROGEN_APPLIED:
-            self.nitrogen.apply_layer(season_farmland, layer_id, pass_number)
+            await self.nitrogen.apply_layer(season_farmland, layer_id, pass_number)
         else:
-            if self.events.get_by_season_farmland_and_kind(season_farmland.id, kind) is not None:
+            if (
+                await self.events.get_by_season_farmland_and_kind(season_farmland.id, kind)
+                is not None
+            ):
                 raise ValueError(
                     f"A '{kind.value}' event is already recorded for this farmland's season."
                 )
-            self.events.create_event(season_farmland.id, kind)
+            await self.events.create_event(season_farmland.id, kind)
 
-        self.events.save()
-        return self.build_farmland_plan(season, farmland_number)
+        await self.events.save()
+        await self.season_farmlands.refresh(season_farmland, ["events", "layers"])
+        return await self.build_farmland_plan(season, farmland_number)
 
-    def delete_event(
+    async def delete_event(
         self, season: Season, farmland_number: int, event_id: UUID
     ) -> FarmlandPlanResponse:
         """
@@ -170,16 +178,17 @@ class SeasonPlanService:
         :return: (FarmlandPlanResponse) the farmland's updated plan.
         :raises: LookupError if the farmland or event doesn't exist.
         """
-        season_farmland = self.get_season_farmland(season, farmland_number)
+        season_farmland = await self.get_season_farmland(season, farmland_number)
         event = next((event for event in season_farmland.events if event.id == event_id), None)
         if event is None:
             raise LookupError(f"Event '{event_id}' not found.")
 
-        self.events.delete_event(event)
-        self.events.save()
-        return self.build_farmland_plan(season, farmland_number)
+        await self.events.delete_event(event)
+        await self.events.save()
+        await self.season_farmlands.refresh(season_farmland, ["events"])
+        return await self.build_farmland_plan(season, farmland_number)
 
-    def get_season_farmland(self, season: Season, farmland_number: int) -> SeasonFarmland:
+    async def get_season_farmland(self, season: Season, farmland_number: int) -> SeasonFarmland:
         """
         Get a farmland's season by its number.
 
@@ -188,11 +197,13 @@ class SeasonPlanService:
         :return: (SeasonFarmland) the farmland's season.
         :raises: LookupError if the farmland isn't in the season.
         """
-        farmland = self.farmlands.get_farmland_by_number(farmland_number, season.farm_id)
+        farmland = await self.farmlands.get_farmland_by_number(farmland_number, season.farm_id)
         if farmland is None:
             raise LookupError(f"Farmland '{farmland_number}' not found.")
 
-        season_farmland = self.season_farmlands.get_by_season_and_farmland(season.id, farmland.id)
+        season_farmland = await self.season_farmlands.get_by_season_and_farmland(
+            season.id, farmland.id
+        )
         if season_farmland is None:
             raise LookupError(
                 f"No season farmland found for farmland '{farmland_number}' in this season."
@@ -200,7 +211,7 @@ class SeasonPlanService:
 
         return season_farmland
 
-    def outstanding_flags(
+    async def outstanding_flags(
         self, season: Season, season_farmland: SeasonFarmland
     ) -> frozenset[FlagKind]:
         """
@@ -210,29 +221,31 @@ class SeasonPlanService:
         :param season_farmland: (SeasonFarmland) the farmland's season.
         :return: (frozenset[FlagKind]) the outstanding flags.
         """
-        flags = self._build_flags(season, season_farmland, self.nitrogen.plan(season_farmland))
+        flags = await self._build_flags(
+            season, season_farmland, self.nitrogen.plan(season_farmland)
+        )
         return frozenset(flag.kind for flag in flags if flag.state == FlagState.REQUIRED)
 
-    def active_outstanding_flags(self, farmland: Farmland) -> frozenset[FlagKind]:
+    async def active_outstanding_flags(self, farmland: Farmland) -> frozenset[FlagKind]:
         """
         Get the flags still to do on a farmland in the active season.
 
         :param farmland: (Farmland) the farmland to check.
         :return: (frozenset[FlagKind]) the outstanding flags, empty with no active season.
         """
-        active_season = self.seasons.get_active(farmland.farm_id)
+        active_season = await self.seasons.get_active(farmland.farm_id)
         if active_season is None:
             return frozenset()
 
-        season_farmland = self.season_farmlands.get_by_season_and_farmland(
+        season_farmland = await self.season_farmlands.get_by_season_and_farmland(
             active_season.id, farmland.id
         )
         if season_farmland is None:
             return frozenset()
 
-        return self.outstanding_flags(active_season, season_farmland)
+        return await self.outstanding_flags(active_season, season_farmland)
 
-    def _build_row(self, season: Season, season_farmland: SeasonFarmland) -> SeasonPlanRow:
+    async def _build_row(self, season: Season, season_farmland: SeasonFarmland) -> SeasonPlanRow:
         """
         Build one row of the planning table.
 
@@ -251,10 +264,12 @@ class SeasonPlanService:
             cover_crop=(
                 season_farmland.cover_crop.fruit_type if season_farmland.cover_crop else None
             ),
-            flags=self._build_flags(season, season_farmland, self.nitrogen.plan(season_farmland)),
+            flags=await self._build_flags(
+                season, season_farmland, self.nitrogen.plan(season_farmland)
+            ),
         )
 
-    def _build_flags(
+    async def _build_flags(
         self,
         season: Season,
         season_farmland: SeasonFarmland,
@@ -269,13 +284,15 @@ class SeasonPlanService:
         :return: (list[FlagResponse]) the farmland's flags.
         """
         recorded_events = {event.kind for event in season_farmland.events}
-        previous_crop_root_crop = self._previous_crop_is_root(season, season_farmland.farmland_id)
+        previous_crop_root_crop = await self._previous_crop_is_root(
+            season, season_farmland.farmland_id
+        )
         has_crop = season_farmland.crop is not None and not season_farmland.fallow
         needs_rolling = has_crop and season_farmland.crop.needs_rolling
 
         lime_result = None
         if season_farmland.farmland.farm.farm_type == FarmTypes.PRECISION_FARMING:
-            season_farmlands = self.season_farmlands.get_all_for_farmland(
+            season_farmlands = await self.season_farmlands.get_all_for_farmland(
                 season_farmland.farmland_id
             )
             history = LimeCalculator.history(season_farmlands, season.number)
@@ -315,7 +332,7 @@ class SeasonPlanService:
             event_id=event.id if event else None,
         )
 
-    def _previous_crop_is_root(self, season: Season, farmland_id: UUID) -> bool:
+    async def _previous_crop_is_root(self, season: Season, farmland_id: UUID) -> bool:
         """
         Check if the farmland's crop last season was a root crop.
 
@@ -323,11 +340,13 @@ class SeasonPlanService:
         :param farmland_id: (UUID) the farmland to check.
         :return: (bool) if last season's crop was a root crop.
         """
-        previous_season = self.seasons.get_by_number(season.farm_id, season.number - 1)
+        previous_season = await self.seasons.get_by_number(season.farm_id, season.number - 1)
         if previous_season is None:
             return False
 
-        previous = self.season_farmlands.get_by_season_and_farmland(previous_season.id, farmland_id)
+        previous = await self.season_farmlands.get_by_season_and_farmland(
+            previous_season.id, farmland_id
+        )
         return previous is not None and previous.has_root_crop
 
     def _lime_plan(self, season_farmland: SeasonFarmland, history: LimeHistory) -> LimePlanResult:
@@ -342,7 +361,7 @@ class SeasonPlanService:
             history.harvests_since_limed, season_farmland.limed_this_season
         )
 
-    def _lime_response(
+    async def _lime_response(
         self, season: Season, season_farmland: SeasonFarmland
     ) -> LimePlanResponse | None:
         """
@@ -355,7 +374,9 @@ class SeasonPlanService:
         if season_farmland.farmland.farm.farm_type != FarmTypes.PRECISION_FARMING:
             return None
 
-        season_farmlands = self.season_farmlands.get_all_for_farmland(season_farmland.farmland_id)
+        season_farmlands = await self.season_farmlands.get_all_for_farmland(
+            season_farmland.farmland_id
+        )
         history = LimeCalculator.history(season_farmlands, season.number)
         result = self._lime_plan(season_farmland, history)
         due_season = LimeCalculator(season_farmland.farmland).next_due_season(
@@ -380,7 +401,7 @@ class SeasonPlanService:
             event_id=limed_event.id if limed_event else None,
         )
 
-    def _build_rotation(self, season: Season, farmland_id: UUID) -> list[RotationEntry]:
+    async def _build_rotation(self, season: Season, farmland_id: UUID) -> list[RotationEntry]:
         """
         Build the farmland's crop rotation for the last four seasons and this one.
 
@@ -389,7 +410,7 @@ class SeasonPlanService:
         :return: (list[RotationEntry]) the rotation entries.
         """
         seasons_by_number = {
-            other.number: other for other in self.seasons.get_all_for_farm(season.farm_id)
+            other.number: other for other in await self.seasons.get_all_for_farm(season.farm_id)
         }
 
         entries = []
@@ -399,7 +420,7 @@ class SeasonPlanService:
             if other_season is None:
                 continue
 
-            season_farmland = self.season_farmlands.get_by_season_and_farmland(
+            season_farmland = await self.season_farmlands.get_by_season_and_farmland(
                 other_season.id, farmland_id
             )
             entries.append(

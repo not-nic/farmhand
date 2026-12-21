@@ -7,7 +7,7 @@ from uuid import UUID
 
 import jwt
 from fastapi import Depends, HTTPException, Path
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 from starlette.requests import Request
 
@@ -30,7 +30,7 @@ from src.api.services.task_board_service import TaskBoardService
 from src.api.services.tasks_service import TaskService
 from src.config import settings
 
-SessionDep = Annotated[Session, Depends(get_db)]
+SessionDep = Annotated[AsyncSession, Depends(get_db)]
 
 
 async def get_current_user(request: Request, db: SessionDep) -> User:
@@ -50,7 +50,7 @@ async def get_current_user(request: Request, db: SessionDep) -> User:
     try:
         user_repository = UserRepository(db)
         token = Security.decode_jwt(session_token)
-        user = Security.get_user_by_auth_type(token, user_repository)
+        user = await Security.get_user_by_auth_type(token, user_repository)
 
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token has expired")
@@ -90,7 +90,7 @@ def is_service_user(current_user: CurrentUser) -> bool:
 ServiceUser = Annotated[bool, Depends(is_service_user)]
 
 
-def get_farm(id: UUID, db: SessionDep, current_user: CurrentUser) -> Farm:
+async def get_farm(id: UUID, db: SessionDep, current_user: CurrentUser) -> Farm:
     """
     Dependency to get the farm for a given user.
     :param id: (UUID) The ID of the Farm to retrieve.
@@ -101,7 +101,7 @@ def get_farm(id: UUID, db: SessionDep, current_user: CurrentUser) -> Farm:
     user does not have access.
     """
     farm_service = FarmService(db)
-    farm = farm_service.get_by_id(id)
+    farm = await farm_service.get_by_id(id)
 
     if not farm:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Farm not found.")
@@ -118,7 +118,7 @@ def get_farm(id: UUID, db: SessionDep, current_user: CurrentUser) -> Farm:
 CurrentFarm = Annotated[Farm, Depends(get_farm)]
 
 
-def get_farmland(
+async def get_farmland(
     db: SessionDep,
     current_farm: CurrentFarm,
     number: Annotated[int, Path(title="The number of the farmland to get")],
@@ -132,7 +132,7 @@ def get_farmland(
     """
     try:
         farmland_service = FarmlandService(db)
-        return farmland_service.get_farmland_by_number(number=number, farm_id=current_farm.id)
+        return await farmland_service.get_farmland_by_number(number=number, farm_id=current_farm.id)
     except ValueError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Farmland not found.")
 
@@ -140,7 +140,7 @@ def get_farmland(
 CurrentFarmland = Annotated[Farmland, Depends(get_farmland)]
 
 
-def get_season(
+async def get_season(
     db: SessionDep,
     current_farm: CurrentFarm,
     number: Annotated[int, Path(title="The number of the season to get")],
@@ -154,7 +154,7 @@ def get_season(
     """
     try:
         season_service = SeasonService(db)
-        return season_service.get_season_by_number(farm_id=current_farm.id, number=number)
+        return await season_service.get_season_by_number(farm_id=current_farm.id, number=number)
     except LookupError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Season not found.")
 
@@ -162,7 +162,7 @@ def get_season(
 CurrentSeason = Annotated[Season, Depends(get_season)]
 
 
-def get_task(
+async def get_task(
     db: SessionDep,
     current_farm: CurrentFarm,
     task_id: UUID,
@@ -174,7 +174,7 @@ def get_task(
     :param task_id: the id of the field to get
     """
     task_service = TaskService(db)
-    task = task_service.get_task_by_id(task_id=task_id)
+    task = await task_service.get_task_by_id(task_id=task_id)
 
     if not task:
         logger.info("Unable to find task for id: '%s'...", task_id)
@@ -200,7 +200,7 @@ def get_task(
 TaskDep = Annotated[Task, Depends(get_task)]
 
 
-def get_board(
+async def get_board(
     db: SessionDep,
     current_farm: CurrentFarm,
     board_id: UUID,
@@ -212,7 +212,7 @@ def get_board(
     :param current_farm: the farm requested with the board.
     :param board_id: the id of the board to get.
     """
-    board = TaskBoardService(db).get_board_by_id(board_id)
+    board = await TaskBoardService(db).get_board_by_id(board_id)
 
     if not board:
         raise HTTPException(
@@ -231,7 +231,7 @@ def get_board(
 CurrentBoard = Annotated[TaskBoard, Depends(get_board)]
 
 
-def get_column(
+async def get_column(
     db: SessionDep,
     current_board: CurrentBoard,
     column_id: UUID,
@@ -243,7 +243,7 @@ def get_column(
     :param current_board: the board requested with the column.
     :param column_id: the id of the column to get.
     """
-    column = TaskBoardService(db).get_column_by_id(column_id)
+    column = await TaskBoardService(db).get_column_by_id(column_id)
 
     if not column:
         raise HTTPException(
@@ -262,7 +262,7 @@ def get_column(
 CurrentColumn = Annotated[TaskColumn, Depends(get_column)]
 
 
-def get_crop(
+async def get_crop(
     db: SessionDep,
     current_farm: CurrentFarm,
     crop_id: Annotated[int, Path(title="The id of the crop to get")],
@@ -276,7 +276,7 @@ def get_crop(
     """
     try:
         crop_service = CropService(db)
-        return crop_service.get_crop_by_id(current_farm.id, crop_id)
+        return await crop_service.get_crop_by_id(current_farm.id, crop_id)
     except ValueError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Crop not found.")
 
