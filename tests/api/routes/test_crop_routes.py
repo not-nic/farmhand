@@ -9,13 +9,13 @@ import pytest
 from fastapi import status
 
 from src.api.constants import CropOrigin
+from src.api.core.config import settings
 from src.api.core.repositories import (
     CropRepository,
     FarmlandRepository,
     FarmRepository,
     SeasonFarmlandRepository,
 )
-from src.config import settings
 from tests.conftest import UNIT_TESTING_USER
 
 

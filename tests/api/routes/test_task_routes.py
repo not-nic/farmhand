@@ -7,11 +7,11 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import status
 
+from src.api.core.config import settings
 from src.api.core.repositories import FarmlandRepository
 from src.api.core.schema.tasks.tasks import TaskResponse, TasksResponse
 from src.api.services.task_board_service import TaskBoardService
 from src.api.services.tasks_service import TaskService
-from src.config import settings
 
 
 @pytest.mark.usefixtures("client", "session")

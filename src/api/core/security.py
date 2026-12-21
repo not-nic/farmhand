@@ -9,10 +9,10 @@ from authlib.integrations.starlette_client import OAuth
 from fastapi.security import OAuth2PasswordBearer
 
 from src.api.constants import AuthTypes
+from src.api.core.config import settings
 from src.api.core.db.models.users import User
 from src.api.core.repositories import UserRepository
 from src.api.core.schema.users import TokenModel
-from src.config import settings
 
 reusable_oauth2 = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/auth/login")
 

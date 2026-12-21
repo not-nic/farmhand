@@ -9,11 +9,11 @@ import jwt
 import pytest
 
 from src.api.constants import AuthTypes
+from src.api.core.config import settings
 from src.api.core.db.models import User
 from src.api.core.repositories import UserRepository
 from src.api.core.schema.users import TokenModel
 from src.api.core.security import Security
-from src.config import settings
 
 
 class TestSecurity:

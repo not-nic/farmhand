@@ -5,7 +5,7 @@ Unit Tests for the Auth API Routes.
 import pytest
 from fastapi import status
 
-from src.config import settings
+from src.api.core.config import settings
 
 
 class TestAuthRoutes:

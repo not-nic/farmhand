@@ -10,7 +10,7 @@ from alembic import context
 load_dotenv()
 
 from src.api.core.db.models._model_base import SqlAlchemyBase
-from src.config import settings
+from src.api.core.config import settings
 
 # As using repository pattern Base.metadata requires models to be imported
 

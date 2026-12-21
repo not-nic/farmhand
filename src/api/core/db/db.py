@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from src.config import settings
+from src.api.core.config import settings
 
 
 def _make_engine(url: str) -> AsyncEngine:
@@ -23,7 +23,7 @@ def _make_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSessio
     return async_sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
-engine: AsyncEngine = _make_engine(settings.DATABASE_URL)
+engine: AsyncEngine = _make_engine(str(settings.DATABASE_URL))
 SessionLocal: async_sessionmaker[AsyncSession] = _make_session_factory(engine)
 
 

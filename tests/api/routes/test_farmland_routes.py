@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 
 from src.api.constants import SeasonStatus
+from src.api.core.config import settings
 from src.api.core.repositories import (
     FarmlandRepository,
     FarmRepository,
@@ -19,7 +20,6 @@ from src.api.core.repositories import (
 )
 from src.api.services.farmland_service import FarmlandService
 from src.api.services.tasks_service import TaskService
-from src.config import settings
 from tests.conftest import UNIT_TESTING_USER
 
 

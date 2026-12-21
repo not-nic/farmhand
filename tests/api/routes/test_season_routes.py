@@ -8,6 +8,7 @@ import pytest
 from fastapi import status
 
 from src.api.constants import FarmlandType, SeasonStatus
+from src.api.core.config import settings
 from src.api.core.repositories import (
     CropRepository,
     FarmlandRepository,
@@ -16,7 +17,6 @@ from src.api.core.repositories import (
     SeasonRepository,
 )
 from src.api.services.planning import EstimateService
-from src.config import settings
 from tests.conftest import UNIT_TESTING_USER
 
 

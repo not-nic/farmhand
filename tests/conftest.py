@@ -11,12 +11,12 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from main import app
+from src.api.core.config import settings
 from src.api.core.db import SessionLocal
 from src.api.core.db.models import User
 from src.api.core.db.models._model_base import SqlAlchemyBase
 from src.api.core.repositories import UserRepository
 from src.api.core.security import Security, github
-from src.config import settings
 
 pytest_plugins = "tests.fixtures"
 

@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 from starlette.requests import Request
 
+from src.api.core.config import settings
 from src.api.core.db import get_db
 from src.api.core.db.models import Task
 from src.api.core.db.models.crops import Crop
@@ -28,7 +29,6 @@ from src.api.services.farmland_service import FarmlandService
 from src.api.services.season_service import SeasonService
 from src.api.services.task_board_service import TaskBoardService
 from src.api.services.tasks_service import TaskService
-from src.config import settings
 
 SessionDep = Annotated[AsyncSession, Depends(get_db)]
 

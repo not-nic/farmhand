@@ -8,10 +8,10 @@ import pytest
 from fastapi import status
 
 from src.api.constants import TaskBoardKind
+from src.api.core.config import settings
 from src.api.core.repositories import FarmRepository
 from src.api.services.task_board_service import TaskBoardService
 from src.api.services.tasks_service import TaskService
-from src.config import settings
 from tests.conftest import UNIT_TESTING_USER
 
 

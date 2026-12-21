@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import status
 
-from src.config import settings
+from src.api.core.config import settings
 
 
 @pytest.mark.usefixtures("client", "session")
