@@ -8,6 +8,7 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, computed_field
 
 from src.api.constants import FarmlandType
+from src.api.core.schema.pagination import PaginationParams
 from src.api.core.schema.precision_farming import SoilTypePolygons, SoilTypeValues
 
 SQM_PER_HA = 10000
@@ -141,14 +142,13 @@ class MapPreviewResponse(BaseModel):
     starting_farmland_count: int
 
 
-class MapPreviewsResponse(BaseModel):
+class MapPreviewQuery(PaginationParams):
     """
-    Response model for the data-api's (and farmhand-api's proxied) map
-    preview listing.
+    Pydantic model for the GET /maps query parameters, passed through to the data-api.
     """
 
-    maps: list[MapPreviewResponse]
-    count: int
+    category: str | None = None
+    search: str | None = Field(default=None, min_length=1)
 
 
 class AssetResolveResponse(BaseModel):

@@ -3,8 +3,8 @@ from .maps import (
     MapAssetModel,
     MapFarmlandModel,
     MapModel,
+    MapPreviewQuery,
     MapPreviewResponse,
-    MapPreviewsResponse,
 )
 
 __all__ = [
@@ -12,6 +12,6 @@ __all__ = [
     "MapAssetModel",
     "MapFarmlandModel",
     "MapPreviewResponse",
-    "MapPreviewsResponse",
+    "MapPreviewQuery",
     "AssetResolveResponse",
 ]

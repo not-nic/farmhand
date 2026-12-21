@@ -2,6 +2,7 @@
 Unit Tests for the Maps proxy API Routes.
 """
 
+import pytest
 from fastapi import status
 
 from src.api.core.config import settings
@@ -17,7 +18,7 @@ class TestMapRoutes:
         Test that the map preview listing is proxied from the data-api.
         """
         mock_response = {
-            "maps": [
+            "items": [
                 {
                     "id": 1,
                     "name": "custom-map-1",
@@ -34,7 +35,9 @@ class TestMapRoutes:
                     "starting_farmland_count": 1,
                 }
             ],
-            "count": 1,
+            "total": 1,
+            "limit": 25,
+            "offset": 0,
         }
         httpserver.expect_request("/maps", method="GET").respond_with_json(mock_response)
 
@@ -45,15 +48,30 @@ class TestMapRoutes:
 
     def test_get_maps_passes_category_through(self, client, session, httpserver):
         """
-        Test that the 'category' query parameter is passed through to the data-api.
+        Test that the query parameters are passed through to the data-api.
         """
-        httpserver.expect_request(
-            "/maps", method="GET", query_string="category=European+Maps"
-        ).respond_with_json({"maps": [], "count": 0})
+        params = {"category": "European Maps", "search": "green", "limit": "10", "offset": "20"}
+        page = {"items": [], "total": 0, "limit": 10, "offset": 20}
+        httpserver.expect_request("/maps", method="GET", query_string=params).respond_with_json(
+            page
+        )
 
-        result = client.get(self.url, params={"category": "European Maps"})
-        assert result.status_code == status.HTTP_200_OK
-        assert result.json() == {"maps": [], "count": 0}
+        result = client.get(self.url, params=params)
+        assert result.json() == page
+
+    @pytest.mark.parametrize(
+        "params", [{"limit": 0}, {"limit": 101}, {"offset": -1}, {"unknown": "value"}]
+    )
+    def test_get_maps_rejects_invalid_query_params(self, client, session, params: dict):
+        """
+        Test that a 422 is returned when a query param is out of range or unknown.
+
+        :param client: (TestClient) FastAPI test client fixture
+        :param session: (str | None) the unit test user's session token fixture
+        :param params: (dict) the query params to send
+        """
+        result = client.get(self.url, params=params)
+        assert result.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
 
     def test_get_maps_returns_503_when_data_api_unreachable(self, client, session, mocker):
         """
