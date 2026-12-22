@@ -3,12 +3,14 @@ SeasonFarmland Repository containing season farmland 'card' database interaction
 see: base_repository.py to see the base repository to inherit from.
 """
 
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import Row, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from src.api.constants import CropStatus
 from src.api.core.db.models.crops import Crop
 from src.api.core.db.models.farmlands import Farmland
 from src.api.core.db.models.seasons import Season, SeasonFarmland
@@ -141,6 +143,16 @@ class SeasonFarmlandRepository(Repository[SeasonFarmland]):
             )
         )
         return list((await self.db.execute(stmt)).scalars().all())
+
+    def mark_harvested(self, cards: list[SeasonFarmland], harvested_at: datetime) -> None:
+        """
+        Mark several cards as harvested without committing.
+        :param cards: (list[SeasonFarmland]) the cards to mark harvested.
+        :param harvested_at: (datetime) when they were harvested.
+        """
+        for card in cards:
+            card.crop_status = CropStatus.HARVESTED
+            card.harvested_at = harvested_at
 
     async def delete_all(self, cards: list[SeasonFarmland]) -> None:
         """

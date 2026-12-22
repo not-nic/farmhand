@@ -588,6 +588,43 @@ class TestFarmCropRoutes:
 
         assert with_plow_outstanding < after_plowing
 
+    def test_get_crop_estimates_uses_the_requested_seasons_outstanding_work(
+        self, client, session, farms, active_season, base_game_farmlands, farm_crops
+    ):
+        """
+        Test that the yield is lower for a planned season when it needs plowing and the active one doesn't.
+        """
+        seasons_url = f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons"
+        client.put(
+            f"{seasons_url}/{active_season.number}/farmlands/1",
+            json={"crop": "WHEAT", "crop_status": "harvested"},
+        )
+        planned_number = client.post(seasons_url).json()["number"]
+        client.put(f"{seasons_url}/{planned_number}/farmlands/1", json={"crop": "WHEAT"})
+        estimates_url = self.crop_url(farms[0].id, _crop_id(farm_crops, "WHEAT"), "/estimates")
+
+        active, planned = (
+            client.get(estimates_url, params={"farmland_number": 1, "season_number": number}).json()
+            for number in (active_season.number, planned_number)
+        )
+
+        assert (
+            planned["estimated_yield"]["potential_yield"]
+            < active["estimated_yield"]["potential_yield"]
+        )
+
+    def test_get_crop_estimates_for_a_season_that_does_not_exist_returns_404(
+        self, client, session, farms, farm_crops, base_game_farmland
+    ):
+        """
+        Test that estimating for a season that doesn't exist on this farm returns a 404.
+        """
+        result = client.get(
+            self.crop_url(farms[0].id, _crop_id(farm_crops, "WHEAT"), "/estimates"),
+            params={"farmland_number": 1, "season_number": 99},
+        )
+        assert result.status_code == status.HTTP_404_NOT_FOUND
+
     async def test_get_crop_estimates_target_nitrogen_for_a_mixed_soil_farmland(
         self, client, session, db, farms
     ):

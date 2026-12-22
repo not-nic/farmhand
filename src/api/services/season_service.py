@@ -94,17 +94,26 @@ class SeasonService:
 
         return season
 
-    async def start_season(self, farm: Farm, season: Season) -> None:
+    async def start_season(
+        self, farm: Farm, season: Season, harvest_remaining: bool = False
+    ) -> None:
         """
         Complete the active season and start the given planned season.
         :param farm: the farm the season belongs to.
         :param season: the (planned) season to start.
+        :param harvest_remaining: (bool) whether to mark the active season's unfinished cards harvested.
         :raises: ValueError if the season isn't planned.
         """
         if season.status != SeasonStatus.PLANNED:
             raise ValueError(f"Season '{season.number}' is not planned.")
 
         active_season = farm.active_season
+        if active_season is not None and harvest_remaining:
+            cards = await self.season_farmland_repository.get_all_for_season(active_season.id)
+            self.season_farmland_repository.mark_harvested(
+                [card for card in cards if not card.finished], datetime.now()
+            )
+
         if active_season is not None:
             await self.season_repository.update(
                 active_season, status=SeasonStatus.COMPLETED, completed_at=datetime.now()

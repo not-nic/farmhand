@@ -36,6 +36,16 @@ class SeasonsResponse(BaseModel):
     count: int
 
 
+class SeasonStartRequest(BaseModel):
+    """
+    Request model for starting a planned season.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    harvest_remaining: bool = False
+
+
 class SeasonFarmlandCardResponse(BaseModel):
     """
     Response model for a single season farmland 'card' on a season's board.

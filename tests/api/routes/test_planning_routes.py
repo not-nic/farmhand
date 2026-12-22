@@ -104,7 +104,8 @@ class TestPlanningRoutes:
         :param farm_crops: (list[Crop]) the farm's crops, including root-crop Wheat.
         """
         client.put(
-            self.season_farmland_url(farms[0].id, active_season.number, 1), json={"crop": "WHEAT"}
+            self.season_farmland_url(farms[0].id, active_season.number, 1),
+            json={"crop": "WHEAT", "crop_status": "harvested"},
         )
 
         created = client.post(f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons")
@@ -129,6 +130,105 @@ class TestPlanningRoutes:
         assert deleted_event.status_code == status.HTTP_200_OK
         plow_flag = next(flag for flag in deleted_event.json()["flags"] if flag["kind"] == "plow")
         assert plow_flag["state"] == "required"
+
+    @pytest.mark.parametrize(
+        "previous_card, expected_can_record",
+        [
+            ({"crop": "WHEAT"}, False),
+            ({"crop": "WHEAT", "crop_status": "harvested"}, True),
+            ({"fallow": True}, True),
+            ({}, True),
+        ],
+    )
+    def test_planned_season_row_can_record_once_the_previous_card_is_finished(
+        self,
+        client,
+        session,
+        farms,
+        active_season,
+        base_game_farmlands,
+        farm_crops,
+        previous_card,
+        expected_can_record,
+    ) -> None:
+        """
+        Test that a planned season's row can record only when the previous season's card is finished.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param active_season: (Season) active season fixture.
+        :param base_game_farmlands: (list[Farmland]) base game farmlands fixture.
+        :param farm_crops: (list[Crop]) the farm's crops.
+        :param previous_card: (dict) the update applied to the active season's card.
+        :param expected_can_record: (bool) whether the planned season's row can record.
+        """
+        client.put(
+            self.season_farmland_url(farms[0].id, active_season.number, 1), json=previous_card
+        )
+        created = client.post(f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons")
+
+        plan = client.get(self.plan_url(farms[0].id, created.json()["number"]))
+        row = next(row for row in plan.json()["rows"] if row["farmland_number"] == 1)
+
+        assert row["can_record"] is expected_can_record
+
+    def test_event_on_a_locked_planned_field_returns_409(
+        self, client, session, farms, active_season, base_game_farmlands, farm_crops
+    ) -> None:
+        """
+        Test that recording an event returns a 409 when the previous season's crop is still growing.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param active_season: (Season) active season fixture.
+        :param base_game_farmlands: (list[Farmland]) base game farmlands fixture.
+        :param farm_crops: (list[Crop]) the farm's crops.
+        """
+        client.put(
+            self.season_farmland_url(farms[0].id, active_season.number, 1), json={"crop": "WHEAT"}
+        )
+        created = client.post(f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons")
+
+        result = client.post(
+            self.events_url(farms[0].id, created.json()["number"], 1), json={"kind": "plowed"}
+        )
+
+        assert result.status_code == status.HTTP_409_CONFLICT
+
+    @pytest.mark.parametrize("delete", [False, True])
+    def test_event_on_a_completed_season_returns_409(
+        self, client, session, farms, active_season, base_game_farmlands, farm_crops, delete
+    ) -> None:
+        """
+        Test that recording or deleting an event returns a 409 once the season is completed.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param active_season: (Season) active season fixture.
+        :param base_game_farmlands: (list[Farmland]) base game farmlands fixture.
+        :param farm_crops: (list[Crop]) the farm's crops.
+        :param delete: (bool) whether to delete a recorded event, rather than record one.
+        """
+        number = active_season.number
+        client.put(self.season_farmland_url(farms[0].id, number, 1), json={"crop": "WHEAT"})
+        recorded = client.post(self.events_url(farms[0].id, number, 1), json={"kind": "sown"})
+        created = client.post(f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons")
+        client.post(
+            f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons/{created.json()['number']}/start"
+        )
+
+        if delete:
+            event_id = next(
+                flag["event_id"] for flag in recorded.json()["flags"] if flag["event_id"]
+            )
+            result = client.delete(self.events_url(farms[0].id, number, 1, f"/{event_id}"))
+        else:
+            result = client.post(self.events_url(farms[0].id, number, 1), json={"kind": "plowed"})
+
+        assert result.status_code == status.HTTP_409_CONFLICT
 
     def test_sow_and_roll_flags_required_for_a_crop_that_needs_rolling(
         self, client, session, farms, active_season, base_game_farmlands, farm_crops
