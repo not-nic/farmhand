@@ -28,6 +28,7 @@ from src.api.core.schema.seasons import (
     SeasonMetricsResponse,
     SeasonResponse,
     SeasonsResponse,
+    SeasonStartRequest,
 )
 from src.api.services.season_service import SeasonService
 
@@ -95,6 +96,7 @@ async def start_season(
     db: SessionDep,
     current_farm: CurrentFarm,
     season: CurrentSeason,
+    start_request: SeasonStartRequest | None = None,
 ) -> None:
     """
     Start a planned season: completes the current active season (if any) and
@@ -103,11 +105,14 @@ async def start_season(
     :param db: database session dependency
     :param current_farm: the farm the season belongs to
     :param season: the (planned) season to start
+    :param start_request: optional request, to mark the active season's unfinished cards harvested
     :raises: HTTPException 409 if the season isn't planned.
     """
     try:
         season_service = SeasonService(db)
-        await season_service.start_season(current_farm, season)
+        await season_service.start_season(
+            current_farm, season, start_request.harvest_remaining if start_request else False
+        )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
 

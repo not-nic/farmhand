@@ -159,6 +159,7 @@ class FarmlandPlanHeader(BaseModel):
     crop_status: CropStatus
     size_ha: float
     organic: bool
+    can_record: bool
 
 
 class FarmlandPlanResponse(BaseModel):
@@ -188,6 +189,7 @@ class SeasonPlanRow(BaseModel):
     fallow: bool
     cover_crop: str | None = None
     flags: list[FlagResponse]
+    can_record: bool
 
 
 class SeasonPlanResponse(BaseModel):

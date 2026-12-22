@@ -101,6 +101,15 @@ class SeasonFarmland(SqlAlchemyBase):
         )
 
     @property
+    def finished(self) -> bool:
+        """
+        Check whether the card's crop is done with: harvested, fallow or no crop.
+
+        :return: (bool) whether the card is finished.
+        """
+        return self.crop_status == CropStatus.HARVESTED or self.fallow or self.crop_id is None
+
+    @property
     def has_root_crop(self) -> bool:
         """
         Check whether the card's crop is a root crop.

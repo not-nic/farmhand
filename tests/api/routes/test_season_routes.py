@@ -155,6 +155,50 @@ class TestSeasonRoutes:
         assert new_active_season.status == SeasonStatus.ACTIVE
         assert new_active_season.started_at is not None
 
+    @pytest.mark.parametrize(
+        "start_body, expected_status",
+        [
+            (None, "growing"),
+            ({"harvest_remaining": False}, "growing"),
+            ({"harvest_remaining": True}, "harvested"),
+        ],
+    )
+    def test_start_season_marks_unfinished_cards_harvested_only_when_asked(
+        self, client, session, farms, active_season, farm_crops, start_body, expected_status
+    ):
+        """
+        Test that starting a season harvests the outgoing season's growing cards only with harvest_remaining.
+        """
+        farm_url = self.season_url(farm_id=farms[0].id, number=active_season.number)
+        client.put(f"{farm_url}/farmlands/1", json={"crop": "WHEAT"})
+        planned_number = client.post(self.season_url(farm_id=farms[0].id)).json()["number"]
+
+        start_result = client.post(
+            self.season_url(farm_id=farms[0].id, number=planned_number, suffix="/start"),
+            json=start_body,
+        )
+        card = client.get(f"{farm_url}/farmlands/1")
+
+        assert start_result.status_code == status.HTTP_204_NO_CONTENT
+        assert card.json()["crop_status"] == expected_status
+
+    def test_start_season_leaves_fallow_cards_unharvested_with_harvest_remaining(
+        self, client, session, farms, active_season
+    ):
+        """
+        Test that harvest_remaining doesn't mark a fallow card as harvested.
+        """
+        farm_url = self.season_url(farm_id=farms[0].id, number=active_season.number)
+        client.put(f"{farm_url}/farmlands/1", json={"fallow": True})
+        planned_number = client.post(self.season_url(farm_id=farms[0].id)).json()["number"]
+
+        client.post(
+            self.season_url(farm_id=farms[0].id, number=planned_number, suffix="/start"),
+            json={"harvest_remaining": True},
+        )
+
+        assert client.get(f"{farm_url}/farmlands/1").json()["harvested_at"] is None
+
     def test_start_season_that_is_not_planned_returns_409(
         self, client, session, farms, active_season
     ):

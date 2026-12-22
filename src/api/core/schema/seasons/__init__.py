@@ -29,11 +29,13 @@ from .seasons import (
     SeasonMetricsResponse,
     SeasonResponse,
     SeasonsResponse,
+    SeasonStartRequest,
 )
 
 __all__ = [
     "SeasonResponse",
     "SeasonsResponse",
+    "SeasonStartRequest",
     "SeasonFarmlandCardResponse",
     "SeasonBoardResponse",
     "SeasonFarmlandUpdate",

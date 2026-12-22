@@ -20,7 +20,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Path, status
 
 from src.api.core.dependencies import CurrentCrop, CurrentFarm, SessionDep
-from src.api.core.repositories import FarmlandRepository
+from src.api.core.repositories import FarmlandRepository, SeasonRepository
 from src.api.core.schema.crops import CropCreateRequest, CropResponse, CropsResponse, CropUpdate
 from src.api.core.schema.farmlands.metrics import MetricsResponseModel
 from src.api.services.crop_service import CropService
@@ -134,6 +134,7 @@ async def get_crop_estimates(
     current_farm: CurrentFarm,
     crop: CurrentCrop,
     farmland_number: int,
+    season_number: int | None = None,
 ) -> MetricsResponseModel:
     """
     Get yield, harvest value, seed, fertiliser, and income estimates for a
@@ -143,12 +144,21 @@ async def get_crop_estimates(
     :param current_farm: The farm the crop and farmland belong to.
     :param crop: The crop to estimate.
     :param farmland_number: The number of the farmland to estimate for.
+    :param season_number: (int | None) the season whose outstanding work affects the yield, the active one when None.
     :return: (MetricsResponseModel) the combined estimates.
-    :raises: HTTPException 404 if the farmland doesn't exist on this farm.
+    :raises: HTTPException 404 if the farmland or season doesn't exist on this farm.
     """
     farmland = await FarmlandRepository(db).get_farmland_by_number(farmland_number, current_farm.id)
     if not farmland:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Farmland not found.")
 
     estimate_service = EstimateService.from_db(db)
-    return await estimate_service.build_estimates(farmland, crop)
+    if season_number is None:
+        return await estimate_service.build_estimates(farmland, crop)
+
+    season = await SeasonRepository(db).get_by_number(current_farm.id, season_number)
+    if not season:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Season not found.")
+
+    outstanding = await estimate_service.season_plan.farmland_outstanding_flags(season, farmland)
+    return await estimate_service.build_estimates(farmland, crop, outstanding)

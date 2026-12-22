@@ -144,7 +144,7 @@ async def create_season_farmland_event(
     :param event_request: the event to record
     :return: (FarmlandPlanResponse) the farmland's drawer, refreshed.
     :raises: HTTPException 404 if the farmland, its season, or the layer
-        doesn't exist, 409 if the event is already recorded.
+        doesn't exist, 409 if the event is already recorded or the farmland can't record work.
     """
     try:
         return await SeasonPlanService.from_db(db).create_event(
@@ -181,9 +181,11 @@ async def delete_season_farmland_event(
     :param season: the season the event is recorded in
     :return: (FarmlandPlanResponse) the farmland's drawer, refreshed.
     :raises: HTTPException 404 if the farmland, its season or the event
-        doesn't exist.
+        doesn't exist, 409 if the farmland can't record work.
     """
     try:
         return await SeasonPlanService.from_db(db).delete_event(season, farmland_number, event_id)
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
