@@ -287,11 +287,12 @@ class SeasonService:
 
     async def get_metrics(self, season: Season) -> SeasonMetricsResponse:
         """
-        Calculate a season's area, crop split, stage progress and estimate totals.
+        Calculate a season's area, crop split, stage progress and estimate totals from its fields.
         :param season: the season to calculate metrics for.
         :return: the metrics response model.
         """
-        cards = await self.season_farmland_repository.get_all_for_season(season.id)
+        season_cards = await self.season_farmland_repository.get_all_for_season(season.id)
+        cards = [card for card in season_cards if card.farmland.is_field]
 
         total_area_ha = sum(card.farmland.field_size_ha for card in cards)
         cropped_cards = [card for card in cards if card.crop is not None]

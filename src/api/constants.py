@@ -149,11 +149,12 @@ class FertilizerTypes(StrEnum):
 class FieldEventKind(StrEnum):
     """
     Kinds of recorded field event against a farmland's season: a toggled flag
-    (plowed, sown, rolled, limed, sprayed, weeded), or a nitrogen plan
-    layer marked applied.
+    (plowed, cover crop sown, sown, rolled, limed, sprayed, weeded), or a
+    nitrogen plan layer marked applied.
     """
 
     PLOWED = "plowed"
+    COVER_CROP_SOWN = "cover_crop_sown"
     SOWN = "sown"
     ROLLED = "rolled"
     LIMED = "limed"

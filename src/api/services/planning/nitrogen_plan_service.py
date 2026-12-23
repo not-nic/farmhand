@@ -130,8 +130,6 @@ class NitrogenPlanService:
         top_up_sources = organic_sources if farmland.organic else list(self.TOP_UP_SOURCES)
 
         return NitrogenPlanResponse(
-            target_kg=result.target_kg,
-            target_range=Range.from_rate_range(result.target_range),
             no_nitrogen_needed=result.target_kg <= 0,
             credits=NitrogenCreditsResponse(
                 chopped_straw=season_farmland.chopped_straw,
@@ -139,11 +137,11 @@ class NitrogenPlanService:
                     season_farmland.cover_crop.fruit_type if season_farmland.cover_crop else None
                 ),
                 kg_per_ha=result.credits.kg_per_ha,
-                total_kg=result.credits.total_kg,
             ),
             layers=self._layers_to_response(season_farmland, season_farmland.layers, result.layers),
-            in_place_kg=result.in_place_kg,
-            balance_kg=result.balance_kg,
+            target_kg_per_ha=result.target_kg_per_ha,
+            in_place_kg_per_ha=result.in_place_kg_per_ha,
+            nitrogen_targets=result.nitrogen_targets,
             source_options=SourceOptionsResponse(organic=organic_sources, top_up=top_up_sources),
         )
 
@@ -178,14 +176,18 @@ class NitrogenPlanService:
 
         calculator = NitrogenCalculator(season_farmland.crop, farmland)
         credits = calculator.credits(chopped_straw, season_farmland.cover_crop_id is not None)
-        applied_kg = sum(
-            event.payload["total_kg"] for event in applied_events.values() if event.payload
+        applied_kg_per_ha = sum(
+            calculator.main_soil_rate(
+                NitrogenAppliedPayload.model_validate(event.payload).kg_per_zone
+            )
+            for event in applied_events.values()
+            if event.payload
         )
         planned_layers = [
             PlannedLayer(role=layer.role, source=layer.source, kg_per_ha=layer.kg_per_ha)
             for layer in update.layers
         ]
-        averages = calculator.layer_averages(planned_layers, credits, applied_kg)
+        averages = calculator.layer_averages(planned_layers, credits, applied_kg_per_ha)
         layer_values = self._layer_values_for_update(
             update.layers, averages, stored_layers, applied_events
         )
@@ -349,7 +351,6 @@ class NitrogenPlanService:
                     source=computed.source,
                     kg_per_ha=computed.kg_per_ha,
                     kg_per_ha_range=Range.from_rate_range(computed.kg_per_ha_range),
-                    total_kg=computed.total_kg,
                     liters=computed.liters,
                     liters_per_ha_range=Range.from_rate_range(computed.liters_per_ha_range),
                     cost=computed.cost,

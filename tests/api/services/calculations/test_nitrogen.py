@@ -125,11 +125,9 @@ class TestNitrogenCalculator:
 
         assert plan.layers[0].liters == pytest.approx(expected_liters, rel=1e-5)
 
-    def test_applied_layers_count_toward_in_place_and_balance(
-        self, precision_farming_farmland, wheat
-    ) -> None:
+    def test_applied_layers_count_toward_in_place(self, precision_farming_farmland, wheat) -> None:
         """
-        Test that an applied layer counts as in place and reduces the balance.
+        Test that an applied layer counts as in place.
 
         :param precision_farming_farmland: (Farmland) a 15 ha, fully sandy loam farmland
         :param wheat: (Crop) Wheat, with nitrogen targets per soil type
@@ -143,8 +141,7 @@ class TestNitrogenCalculator:
             ],
         )
 
-        assert plan.in_place_kg == 900.0
-        assert plan.balance_kg == 1800.0
+        assert plan.in_place_kg_per_ha == ORGANIC_DEFAULT_RATE.sandy_loam
 
     def test_organic_average_for_top_up_edit_derives_the_remaining_average(
         self, precision_farming_farmland, wheat
@@ -162,3 +159,26 @@ class TestNitrogenCalculator:
         )
 
         assert implied == 150
+
+    @pytest.mark.parametrize("entered, expected_top_up", [(140, 0), (100, 40)])
+    def test_top_up_is_what_the_main_soil_has_left_on_mixed_soil(
+        self, mixed_soil_farmland, wheat, entered, expected_top_up
+    ) -> None:
+        """
+        Test that the top-up is the main soil type's target minus the entered organic amount.
+
+        :param mixed_soil_farmland: (Farmland) a farmland that's mostly loamy sand
+        :param wheat: (Crop) Wheat, with a 140 kg/ha target on loamy sand
+        :param entered: (int) the organic amount entered
+        :param expected_top_up: (int) the top-up amount left to spread
+        """
+        plan = NitrogenCalculator(wheat, mixed_soil_farmland).build_plan(
+            chopped_straw=False,
+            cover_crop=False,
+            passes=[
+                NitrogenLayerSpec(source=NitrogenSource.SLURRY, average_kg_per_ha=entered),
+                NitrogenLayerSpec(source=NitrogenSource.LIQUID_FERTILIZER),
+            ],
+        )
+
+        assert plan.layers[1].kg_per_ha == pytest.approx(expected_top_up)

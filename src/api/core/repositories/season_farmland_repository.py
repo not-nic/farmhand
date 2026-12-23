@@ -10,7 +10,7 @@ from sqlalchemy import Row, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from src.api.constants import CropStatus
+from src.api.constants import CropStatus, FarmlandType
 from src.api.core.db.models.crops import Crop
 from src.api.core.db.models.farmlands import Farmland
 from src.api.core.db.models.seasons import Season, SeasonFarmland
@@ -62,7 +62,7 @@ class SeasonFarmlandRepository(Repository[SeasonFarmland]):
 
     async def get_crop_history_for_farm(self, farm_id: UUID) -> list[Row]:
         """
-        Get a farm's rotation rows: one per planted or fallow card, ordered by
+        Get a farm's rotation rows: one per field's planted or fallow card, ordered by
         season then farmland number.
 
         :param farm_id: (UUID) farm to get history for
@@ -92,6 +92,7 @@ class SeasonFarmlandRepository(Repository[SeasonFarmland]):
             .outerjoin(Crop, SeasonFarmland.crop_id == Crop.id)
             .where(
                 Season.farm_id == farm_id,
+                Farmland.type == FarmlandType.FIELD,
                 or_(SeasonFarmland.crop_id.is_not(None), SeasonFarmland.fallow),
             )
             .order_by(Season.number, Farmland.number)
