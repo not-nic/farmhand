@@ -32,7 +32,7 @@ from src.api.core.schema.farms import (
     FarmUpdate,
 )
 from src.api.core.schema.seasons import CropHistoryResponse
-from src.api.exceptions.farmhand_data_api_exceptions import ServiceUnavailableError
+from src.api.exceptions.service_exceptions import ServiceUnavailableError
 from src.api.services.farm_service import FarmService
 from src.api.services.season_service import SeasonService
 

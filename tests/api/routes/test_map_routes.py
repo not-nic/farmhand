@@ -6,7 +6,7 @@ import pytest
 from fastapi import status
 
 from src.api.core.config import settings
-from src.api.exceptions.farmhand_data_api_exceptions import ServiceUnavailableError
+from src.api.exceptions.service_exceptions import ServiceUnavailableError
 
 
 class TestMapRoutes:
