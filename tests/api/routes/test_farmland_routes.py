@@ -725,6 +725,7 @@ class TestFarmlandRoutes:
         unowned = client.get(self.farmland_url(farm.id, 3)).json()
 
         assert main["member_numbers"] == [2]
+        assert main["size_ha"] == pytest.approx(15.0)
         assert main["field_size_ha"] == pytest.approx(35.0)
         assert main["field_outline"]
         assert "combined_into_number" not in main

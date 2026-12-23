@@ -84,7 +84,6 @@ class NitrogenCreditsResponse(BaseModel):
     chopped_straw: bool
     cover_crop: str | None = None
     kg_per_ha: float
-    total_kg: float
 
 
 class NitrogenLayerResponse(BaseModel):
@@ -98,7 +97,6 @@ class NitrogenLayerResponse(BaseModel):
     source: NitrogenSource
     kg_per_ha: float
     kg_per_ha_range: Range
-    total_kg: float
     liters: float
     liters_per_ha_range: Range
     cost: float
@@ -111,13 +109,12 @@ class NitrogenPlanResponse(BaseModel):
     Response model for a farmland's full nitrogen plan for a season.
     """
 
-    target_kg: float
-    target_range: Range
     no_nitrogen_needed: bool
     credits: NitrogenCreditsResponse
     layers: list[NitrogenLayerResponse]
-    in_place_kg: float
-    balance_kg: float
+    target_kg_per_ha: float
+    in_place_kg_per_ha: float
+    nitrogen_targets: SoilTypeValues
     source_options: SourceOptionsResponse
 
 

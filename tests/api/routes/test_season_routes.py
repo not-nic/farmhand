@@ -669,6 +669,50 @@ class TestSeasonRoutes:
 
         assert base_game_farmlands[1].number not in card_numbers
 
+    @pytest.mark.parametrize(
+        "path, key",
+        [
+            ("seasons/1/plan", "rows"),
+            ("seasons/1/metrics", "crop_split"),
+            ("crop-history", "entries"),
+        ],
+    )
+    async def test_meadow_crop_is_left_out_of_the_plan_and_dashboard(
+        self,
+        client,
+        session,
+        farms,
+        active_season,
+        base_game_farmlands,
+        farmland_repository,
+        farm_crops,
+        path,
+        key,
+    ):
+        """
+        Test that the season plan, metrics and crop history are empty when every farmland is a meadow with a crop.
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param active_season: (Season) active season fixture, number 1.
+        :param base_game_farmlands: (list[Farmland]) base game farmlands fixture.
+        :param farmland_repository: (FarmlandRepository) farmland repository fixture.
+        :param farm_crops: (list[Crop]) the farm's crops fixture.
+        :param path: (str) the farm endpoint to check.
+        :param key: (str) the response's list that should be empty.
+        """
+        for farmland in base_game_farmlands[:2]:
+            await farmland_repository.update(farmland, type=FarmlandType.MEADOW)
+            result = client.put(
+                f"{self.season_url(farms[0].id, active_season.number)}/farmlands/{farmland.number}",
+                json={"crop": "WHEAT"},
+            )
+            assert result.json()["crop"] == "WHEAT"
+
+        result = client.get(f"{settings.API_V1_STR}/farms/{farms[0].id}/{path}")
+
+        assert result.json()[key] == []
+
     async def test_season_metrics_use_the_combined_field_size(
         self, client, session, farms, active_season, base_game_farmlands, farm_crops
     ):

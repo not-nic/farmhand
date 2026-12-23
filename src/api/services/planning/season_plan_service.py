@@ -45,6 +45,7 @@ class SeasonPlanService:
     ROTATION_DISTANCES = (4, 3, 2, 1, 0)
     FLAG_EVENT_KINDS: dict[FlagKind, FieldEventKind] = {
         FlagKind.PLOW: FieldEventKind.PLOWED,
+        FlagKind.COVER_CROP: FieldEventKind.COVER_CROP_SOWN,
         FlagKind.SOW: FieldEventKind.SOWN,
         FlagKind.ROLL: FieldEventKind.ROLLED,
         FlagKind.LIME: FieldEventKind.LIMED,
@@ -84,14 +85,16 @@ class SeasonPlanService:
 
     async def build_season_plan(self, season: Season) -> SeasonPlanResponse:
         """
-        Build a season's planning table.
+        Build a season's planning table, with a row per field.
 
         :param season: (Season) the season to plan.
         :return: (SeasonPlanResponse) the planning table.
         """
         season_farmlands = await self.season_farmlands.get_all_for_season(season.id)
         rows = [
-            await self._build_row(season, season_farmland) for season_farmland in season_farmlands
+            await self._build_row(season, season_farmland)
+            for season_farmland in season_farmlands
+            if season_farmland.farmland.is_field
         ]
         return SeasonPlanResponse(number=season.number, status=season.status, rows=rows)
 
@@ -327,6 +330,7 @@ class SeasonPlanService:
             lime_result=lime_result,
             nitrogen=nitrogen_result,
             organic=season_farmland.farmland.organic,
+            has_cover_crop=season_farmland.cover_crop_id is not None,
         )
         return [self._flag_to_response(flag, season_farmland) for flag in flags]
 

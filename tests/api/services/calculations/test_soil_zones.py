@@ -25,11 +25,9 @@ class TestSoilZones:
         assert [zone.soil for zone in known.zones] == [SoilTypes.SANDY_LOAM]
         assert [zone.soil for zone in with_unknown_key.zones] == [SoilTypes.LOAM]
 
-    def test_total_and_average_use_each_zones_hectares(
-        self, precision_farming_farmland, wheat
-    ) -> None:
+    def test_total_uses_each_zones_hectares(self, precision_farming_farmland, wheat) -> None:
         """
-        Test the total and average rate across a farmland's zones.
+        Test the total rate across a farmland's zones.
 
         :param precision_farming_farmland: (Farmland) a 15 ha, fully sandy loam farmland
         :param wheat: (Crop) Wheat, with nitrogen targets per soil type
@@ -40,7 +38,6 @@ class TestSoilZones:
         )
 
         assert zones.total(rate) == 15.0 * wheat.nitrogen_targets["sandy_loam"]
-        assert zones.average(rate) == wheat.nitrogen_targets["sandy_loam"]
 
     def test_range_of_excludes_minor_zones(self, mixed_soil_farmland, wheat) -> None:
         """

@@ -1,8 +1,5 @@
 """user identities
 
-Adds 'user_identities' and 'users.avatar_url', drops 'users.github_id', and makes
-'users.email_address' non-unique and nullable. 'users.username' is only unique among password accounts.
-
 Revision ID: e5f1a7c92d34
 Revises: c3b7e1d52a90
 Create Date: 2026-12-23 00:00:00.000000
@@ -23,9 +20,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     """
-    Apply the schema changes only, existing rows are not copied or removed.
     """
-    # The initial migration left these unnamed, so Postgres named them "<table>_<column>_key".
     op.drop_constraint("users_username_key", "users", type_="unique")
     op.drop_constraint("users_email_address_key", "users", type_="unique")
     op.drop_constraint("users_github_id_key", "users", type_="unique")
@@ -56,8 +51,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """
-    Restore the previous schema. Users with no email get a placeholder one so the column can be
-    made required again, and the unique constraints fail if accounts now share a username or email.
     """
     op.drop_table("user_identities")
 

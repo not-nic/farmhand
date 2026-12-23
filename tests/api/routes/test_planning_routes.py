@@ -254,6 +254,32 @@ class TestPlanningRoutes:
         assert flags["sow"] == "required"
         assert flags["roll"] == "required"
 
+    def test_cover_crop_flag_is_done_with_its_event_once_sown(
+        self, client, session, farms, active_season, base_game_farmlands, farm_crops
+    ) -> None:
+        """
+        Test that the cover crop flag is done, with an event to undo, when the cover crop is marked sown.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param active_season: (Season) active season fixture.
+        :param base_game_farmlands: (list[Farmland]) base game farmlands fixture.
+        :param farm_crops: (list[Crop]) the farm's crops, including Oilseed Radish.
+        """
+        client.put(
+            self.season_farmland_url(farms[0].id, active_season.number, 1),
+            json={"cover_crop": "OILSEEDRADISH"},
+        )
+
+        result = client.post(
+            self.events_url(farms[0].id, active_season.number, 1), json={"kind": "cover_crop_sown"}
+        )
+        flag = next(flag for flag in result.json()["flags"] if flag["kind"] == "cover_crop")
+
+        assert flag["state"] == "done"
+        assert flag["event_id"]
+
     def test_spray_flag_not_required_after_plowing(
         self, client, session, farms, active_season, base_game_farmlands, farm_crops
     ) -> None:

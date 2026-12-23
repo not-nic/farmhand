@@ -3,7 +3,6 @@ Python module containing Farmland Request / Response Pydantic Models.
 """
 
 from datetime import datetime
-from decimal import Decimal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, computed_field
@@ -31,9 +30,9 @@ class FarmlandResponse(BaseModel):
     name: str | None = None
     created_at: datetime
 
-    size_ha: Decimal | None = None
-    price_per_ha: Decimal | None = None
-    price_scale: Decimal | None = None
+    size_ha: float | None = None
+    price_per_ha: float | None = None
+    price_scale: float | None = None
 
     starting: bool
     owned: bool
@@ -65,7 +64,7 @@ class FarmlandResponse(BaseModel):
         if self.size_ha is None or self.price_per_ha is None:
             return None
         scale = self.price_scale if self.price_scale is not None else 1
-        return float(self.size_ha) * float(self.price_per_ha) * float(scale)
+        return self.size_ha * self.price_per_ha * scale
 
     @computed_field
     @property

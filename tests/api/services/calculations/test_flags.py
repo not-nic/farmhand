@@ -96,6 +96,29 @@ class TestFlagCalculator:
         assert sow.state == expected_state
 
     @pytest.mark.parametrize(
+        "recorded_events, expected_state",
+        [(set(), FlagState.REQUIRED), ({FieldEventKind.COVER_CROP_SOWN}, FlagState.DONE)],
+    )
+    def test_cover_crop_flag_state(self, recorded_events, expected_state) -> None:
+        """
+        Test that the cover crop flag is the only flag, with the right state, when there's no main crop.
+
+        :param recorded_events: (set[FieldEventKind]) events recorded for this season
+        :param expected_state: (FlagState) the expected cover crop flag state
+        """
+        flags = FlagCalculator().build_flags(
+            previous_crop_root_crop=False,
+            needs_rolling=False,
+            has_crop=False,
+            recorded_events=recorded_events,
+            has_cover_crop=True,
+        )
+
+        assert [(flag.kind, flag.state) for flag in flags] == [
+            (FlagKind.COVER_CROP, expected_state)
+        ]
+
+    @pytest.mark.parametrize(
         "needs_rolling, recorded_events, expected_state",
         [
             (True, set(), FlagState.REQUIRED),

@@ -140,8 +140,8 @@ class YieldCalculator:
             )
             raise ValueError("Farm type not found.")
 
-        logger.info("Base Yield Per Ha: %s for Crop: %s", base_yield, crop.name)
-        logger.info("Improved Yield Per Ha: %s for Crop: %s", expected_yield_per_ha, crop.name)
+        logger.debug("Base Yield Per Ha: %s for Crop: %s", base_yield, crop.name)
+        logger.debug("Improved Yield Per Ha: %s for Crop: %s", expected_yield_per_ha, crop.name)
         return farmland.field_size_ha * expected_yield_per_ha
 
     @staticmethod
@@ -179,7 +179,7 @@ class YieldCalculator:
         :return: (float) fertilizer usage in litres.
         :raises ValueError: if the farmland's farm isn't a base game farm.
         """
-        logger.info("Calculating Fertilization on Farmland: %s (%s)", farmland.number, farmland.id)
+        logger.debug("Calculating Fertilization on Farmland: %s (%s)", farmland.number, farmland.id)
 
         farm_type = farmland.farm.farm_type
         if farm_type != FarmTypes.BASE:
@@ -218,20 +218,20 @@ class YieldCalculator:
         :param soil_type: (SoilTypes) the soil type to calculate the bonus for.
         :return: (int) the pH level bonus percentage.
         """
-        logger.info("pH Level: %s - Soil Type: %s", ph_level, soil_type)
+        logger.debug("pH Level: %s - Soil Type: %s", ph_level, soil_type)
 
         thresholds = get_soil_type_expected_ph(soil_type)
         max_threshold = thresholds[0][0]
 
         if ph_level > max_threshold:
-            logger.info(
+            logger.debug(
                 "pH Level: %s exceeds max threshold: %s, returning 0", ph_level, max_threshold
             )
             return 0
 
         for threshold, bonus in thresholds:
             if ph_level >= threshold:
-                logger.info(
+                logger.debug(
                     "Calculating percentage bonus for pH Level: %s/%s = %s%%",
                     ph_level,
                     threshold,

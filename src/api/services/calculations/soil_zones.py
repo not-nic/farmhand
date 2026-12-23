@@ -92,16 +92,16 @@ class SoilZones:
         """
         return sum(zone.ha * rate(zone) for zone in self.zones)
 
-    def average(self, rate: ZoneRate) -> float:
+    def main_rate(self, rate: ZoneRate) -> float:
         """
-        Average a zone rate across the farmland.
+        Get the rate of the soil type covering the most of the farmland.
 
-        :param rate: (ZoneRate) the rate to average.
-        :return: (float) the farmland average, or 0 if the farmland has no area.
+        :param rate: (ZoneRate) the rate to look up.
+        :return: (float) the main soil type's rate, or 0 if the farmland has no soil zones.
         """
-        if not self.field_ha:
+        if not self.zones:
             return 0.0
-        return self.total(rate) / self.field_ha
+        return rate(max(self.zones, key=lambda zone: zone.share))
 
     def range_of(self, rate: ZoneRate) -> RateRange:
         """

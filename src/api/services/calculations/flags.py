@@ -26,6 +26,7 @@ class FlagKind(StrEnum):
 
     LIME = "lime"
     PLOW = "plow"
+    COVER_CROP = "cover_crop"
     SOW = "sow"
     ROLL = "roll"
     SPRAY = "spray"
@@ -59,6 +60,7 @@ class Flag:
 FIELD_EVENT_STATUS_MAP: dict[FlagKind, tuple[set[FieldEventKind], str]] = {
     FlagKind.LIME: ({FieldEventKind.LIMED}, "Limed"),
     FlagKind.PLOW: ({FieldEventKind.PLOWED}, "Plowed"),
+    FlagKind.COVER_CROP: ({FieldEventKind.COVER_CROP_SOWN}, "Cover crop sown"),
     FlagKind.SOW: ({FieldEventKind.SOWN}, "Sown"),
     FlagKind.ROLL: ({FieldEventKind.ROLLED}, "Rolled"),
     FlagKind.SPRAY: ({FieldEventKind.SPRAYED}, "Sprayed"),
@@ -82,9 +84,10 @@ class FlagCalculator:
         lime_result: LimePlanResult | None = None,
         nitrogen: NitrogenPlanResult | None = None,
         organic: bool = False,
+        has_cover_crop: bool = False,
     ) -> list[Flag]:
         """
-        Create flags for a farmland's season if a crop is present.
+        Create flags for a farmland's season if a crop or cover crop is present.
 
         :param previous_crop_root_crop: (bool) if last season's crop was a root crop.
         :param needs_rolling: (bool) if the farmland needs rolling.
@@ -94,12 +97,23 @@ class FlagCalculator:
         :param lime_result: (LimePlanResult | None) the fields lime status.
         :param nitrogen: (NitrogenPlanResult | None) the fields nitrogen status.
         :param organic: (bool) if the field is organic.
+        :param has_cover_crop: (bool) if the farmland has a cover crop.
         :return: (list[Flag]) of flags to be created on the farmland.
         """
-        if not has_crop:
-            return []
-
         flags = []
+        if has_cover_crop:
+            flags.append(
+                self._event_flag(
+                    FlagKind.COVER_CROP,
+                    recorded_events,
+                    required=True,
+                    required_reason="Cover crop selected, not yet sown",
+                )
+            )
+
+        if not has_crop:
+            return flags
+
         if lime_result is not None:
             harvests = lime_result.harvests_since_limed
             lime_reason = (
@@ -195,7 +209,8 @@ class FlagCalculator:
         layers = [
             layer
             for layer in nitrogen.layers
-            if NITROGEN_SOURCE_VALUES[layer.source].organic == organic and layer.total_kg > 0
+            if NITROGEN_SOURCE_VALUES[layer.source].organic == organic
+            and round(layer.kg_per_ha) > 0
         ]
         if not layers:
             if nitrogen.target_kg <= 0:

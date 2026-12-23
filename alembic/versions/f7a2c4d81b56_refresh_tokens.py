@@ -22,7 +22,6 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     """
-    Create the refresh tokens table, which starts empty so everyone signs in again.
     """
     op.create_table(
         "refresh_tokens",
@@ -46,7 +45,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """
-    Drop the refresh tokens table, which signs everyone out.
     """
     op.drop_index("ix_refresh_tokens_session_id", table_name="refresh_tokens")
     op.drop_index("ix_refresh_tokens_user_id_expires_at", table_name="refresh_tokens")
