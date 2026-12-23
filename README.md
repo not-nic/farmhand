@@ -37,11 +37,15 @@ crops and more. 🌾
    JWT_SECRET_KEY=<your_secret_key>
    
    CORS_ORIGINS=http://localhost:5173
-   ALLOWED_REDIRECT_URIS=http://localhost:5173/auth/callback/github
+   ALLOWED_REDIRECT_URIS=http://localhost:5173/auth/callback/github,http://localhost:5173/auth/callback/discord
 
    # Only required if using GitHub OAuth
    GITHUB_CLIENT_ID=<your_client_id>
    GITHUB_CLIENT_SECRET=<your_secret>
+
+   # Optional, Discord sign in is unavailable while these are empty
+   DISCORD_CLIENT_ID=<your_client_id>
+   DISCORD_CLIENT_SECRET=<your_secret>
    ```
 
 3. Start the service with docker:

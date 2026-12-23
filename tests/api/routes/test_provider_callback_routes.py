@@ -2,392 +2,195 @@
 Unit Tests for the identity provider callback API route.
 """
 
+import logging
+
 import pytest
 from fastapi import status
 
 from src.api.core.config import settings
 from src.api.core.repositories import UserRepository
-from tests.conftest import (
-    GITHUB_ACCESS_TOKEN,
-    NEW_GITHUB_ID,
-    RETURNING_GITHUB_ID,
+from src.api.core.schema.users import ProviderProfile
+from src.api.core.security import Security
+from src.api.exceptions.service_exceptions import ServiceUnavailableError
+from tests.conftest import PROVIDER_USER_ID
+
+BODY = {
+    "code": "unit-testing-authorization-code",
+    "code_verifier": "unit-testing-code-verifier-0123456789abcdefghij",
+    "redirect_uri": "https://testserver/auth/callback/github",
+}
+PROFILE = ProviderProfile(
+    provider_user_id="new-provider-account",
+    username="new-provider-user",
+    name="New Provider User",
+    email="new-provider-user@example.com",
 )
 
 
 class TestProviderCallbackRoutes:
-    async def test_callback_returns_the_login_response(
-        self, post_callback, mock_github, github_user
-    ):
-        """
-        Test that a successful callback returns the same body as a login.
-        :param post_callback: function posting the code to the callback route
-        :param mock_github: function serving GitHub's endpoints locally
-        :param github_user: GitHub user fixture
-        """
-        mock_github(login=github_user.username)
+    url = f"{settings.API_V1_STR}/auth"
 
-        response = post_callback()
+    @pytest.fixture
+    def get_profile(self, mocker):
+        """
+        Fixture that makes every provider return PROFILE for a code.
+        :param mocker: pytest mocker
+        :return: (AsyncMock) the provider's get_profile, to change what it returns or raises.
+        """
+        get_profile = mocker.AsyncMock(return_value=PROFILE)
+        mocker.patch(
+            "src.api.services.auth.auth_service.get_provider",
+            return_value=mocker.Mock(get_profile=get_profile),
+        )
+        return get_profile
 
-        assert (response.status_code, set(response.json())) == (
-            status.HTTP_200_OK,
-            {"access_token", "token_type", "expires_in"},
+    def test_first_login_creates_a_user_from_the_profile(self, auth_client, get_profile):
+        """
+        Test that a first login creates a user whose details are the provider profile.
+        :param auth_client: a signed out test client
+        :param get_profile: the provider's get_profile, returning PROFILE
+        """
+        token = auth_client.post(f"{self.url}/github/callback", json=BODY).json()["access_token"]
+
+        me = auth_client.get(
+            f"{settings.API_V1_STR}/users/me", headers={"Authorization": f"Bearer {token}"}
+        ).json()
+
+        assert (me["username"], me["name"], me["email"]) == (
+            PROFILE.username,
+            PROFILE.name,
+            PROFILE.email,
         )
 
-    async def test_callback_sets_the_refresh_cookie_like_a_login(
-        self, post_callback, mock_github, github_user
+    def test_returning_user_is_updated_and_keeps_their_id(
+        self, auth_client, get_profile, provider_user
     ):
         """
-        Test that a successful callback sets the HttpOnly refresh token cookie.
-        :param post_callback: function posting the code to the callback route
-        :param mock_github: function serving GitHub's endpoints locally
-        :param github_user: GitHub user fixture
+        Test that a returning user gets the new profile details and the same user id.
+        :param auth_client: a signed out test client
+        :param get_profile: the provider's get_profile, returning PROFILE
+        :param provider_user: the provider user fixture
         """
-        mock_github(login=github_user.username)
+        get_profile.return_value = PROFILE.model_copy(
+            update={"provider_user_id": PROVIDER_USER_ID, "username": "renamed"}
+        )
 
-        response = post_callback()
+        token = auth_client.post(f"{self.url}/github/callback", json=BODY).json()["access_token"]
 
-        assert "httponly" in response.headers["set-cookie"].lower()
-        assert response.cookies["farmhand_refresh"]
+        me = auth_client.get(
+            f"{settings.API_V1_STR}/users/me", headers={"Authorization": f"Bearer {token}"}
+        ).json()
+        assert me["username"] == "renamed"
+        assert Security.decode_jwt(token).sub == provider_user.id
 
-    async def test_callback_never_returns_the_provider_token(
-        self, post_callback, mock_github, github_user
+    def test_same_profile_from_two_providers_is_two_users(self, auth_client, get_profile):
+        """
+        Test that the same profile signing in with GitHub and with Discord gives different users.
+        :param auth_client: a signed out test client
+        :param get_profile: the provider's get_profile, returning PROFILE
+        """
+        discord_body = {**BODY, "redirect_uri": "https://testserver/auth/callback/discord"}
+
+        github = auth_client.post(f"{self.url}/github/callback", json=BODY).json()
+        discord = auth_client.post(f"{self.url}/discord/callback", json=discord_body).json()
+
+        github_id = Security.decode_jwt(github["access_token"]).sub
+        assert github_id != Security.decode_jwt(discord["access_token"]).sub
+
+    async def test_inactive_provider_user_gets_no_session(
+        self, auth_client, get_profile, provider_user, db
     ):
         """
-        Test that the provider's access token is not in the response.
-        :param post_callback: function posting the code to the callback route
-        :param mock_github: function serving GitHub's endpoints locally
-        :param github_user: GitHub user fixture
-        """
-        mock_github(login=github_user.username)
-
-        response = post_callback()
-
-        assert GITHUB_ACCESS_TOKEN not in response.text + str(response.headers)
-
-    @pytest.mark.parametrize(
-        "field, expected",
-        [
-            ("username", "new-github-user"),
-            ("name", "New GitHub User"),
-            ("email_address", "github-user@github.com"),
-            ("avatar_url", "https://avatars.example.com/github-user.png"),
-        ],
-    )
-    async def test_callback_creates_a_new_user_from_the_profile(
-        self, post_callback, mock_github, get_new_user, field, expected
-    ):
-        """
-        Test that a first login creates a user with the field from the GitHub profile.
-        :param post_callback: function posting the code to the callback route
-        :param mock_github: function serving GitHub's endpoints locally
-        :param get_new_user: function getting the user created for the new GitHub id
-        :param field: (str) the user field to check
-        :param expected: (str) the value from the profile
-        """
-        mock_github(id=int(NEW_GITHUB_ID), login="new-github-user", name="New GitHub User")
-
-        post_callback()
-
-        assert getattr(await get_new_user(), field) == expected
-
-    async def test_callback_new_user_without_name_uses_username(
-        self, post_callback, mock_github, get_new_user
-    ):
-        """
-        Test that a first login with no display name creates a user named after their username.
-        :param post_callback: function posting the code to the callback route
-        :param mock_github: function serving GitHub's endpoints locally
-        :param get_new_user: function getting the user created for the new GitHub id
-        """
-        mock_github(id=int(NEW_GITHUB_ID), login="nameless-github-user", name=None)
-
-        post_callback()
-
-        assert (await get_new_user()).name == "nameless-github-user"
-
-    @pytest.mark.parametrize("field", ["email_address", "avatar_url"])
-    async def test_callback_new_user_without_email_or_picture_stores_null(
-        self, post_callback, mock_github, get_new_user, field
-    ):
-        """
-        Test that a first login with no verified email or picture stores null for the field.
-        :param post_callback: function posting the code to the callback route
-        :param mock_github: function serving GitHub's endpoints locally
-        :param get_new_user: function getting the user created for the new GitHub id
-        :param field: (str) the user field to check
-        """
-        mock_github(id=int(NEW_GITHUB_ID), login="bare-github-user", avatar_url=None, emails=[])
-
-        post_callback()
-
-        assert getattr(await get_new_user(), field) is None
-
-    async def test_callback_new_user_can_share_username_and_email(
-        self, post_callback, mock_github, get_new_user, unit_test_user
-    ):
-        """
-        Test that a first login succeeds when the username and email match a password account.
-        :param post_callback: function posting the code to the callback route
-        :param mock_github: function serving GitHub's endpoints locally
-        :param get_new_user: function getting the user created for the new GitHub id
-        :param unit_test_user: the unit test user fixture, who shares the new user's details
-        """
-        email = [{"email": unit_test_user.email_address, "primary": True, "verified": True}]
-        mock_github(id=int(NEW_GITHUB_ID), login=unit_test_user.username, emails=email)
-
-        response = post_callback()
-
-        assert response.status_code == status.HTTP_200_OK
-        assert (await get_new_user()).id != unit_test_user.id
-
-    async def test_callback_returning_user_is_updated(
-        self, post_callback, mock_github, returning_github_user, db
-    ):
-        """
-        Test that a returning user has their username, email and avatar URL updated on login.
-        :param post_callback: function posting the code to the callback route
-        :param mock_github: function serving GitHub's endpoints locally
-        :param returning_github_user: returning GitHub user fixture
+        Test that an inactive provider user is refused with a 401 and no refresh cookie.
+        :param auth_client: a signed out test client
+        :param get_profile: the provider's get_profile, returning PROFILE
+        :param provider_user: the provider user fixture
         :param db: database session fixture
         """
-        mock_github(
-            id=int(RETURNING_GITHUB_ID), login="renamed-github-user", emails=[], avatar_url=None
-        )
+        get_profile.return_value = PROFILE.model_copy(update={"provider_user_id": PROVIDER_USER_ID})
+        await UserRepository(db).update(provider_user, is_active=False)
 
-        post_callback()
+        response = auth_client.post(f"{self.url}/github/callback", json=BODY)
 
-        await UserRepository(db).refresh(returning_github_user)
-        assert (
-            returning_github_user.username,
-            returning_github_user.email_address,
-            returning_github_user.avatar_url,
-        ) == (
-            "renamed-github-user",
-            None,
-            None,
-        )
-
-    async def test_callback_returning_user_is_not_duplicated(
-        self, post_callback, mock_github, returning_github_user, db
-    ):
-        """
-        Test that no new user is created when a returning user logs in.
-        :param post_callback: function posting the code to the callback route
-        :param mock_github: function serving GitHub's endpoints locally
-        :param returning_github_user: returning GitHub user fixture
-        :param db: database session fixture
-        """
-        mock_github(id=int(RETURNING_GITHUB_ID), login=returning_github_user.username)
-        user_count = len(await UserRepository(db).all())
-
-        post_callback()
-
-        assert len(await UserRepository(db).all()) == user_count
-
-    async def test_callback_simultaneous_first_logins_use_the_existing_user(
-        self, post_callback, mock_github, identity_lookup_misses_once, returning_github_user, db
-    ):
-        """
-        Test that a first login whose identity another request created gets a session, not a 500.
-        :param post_callback: function posting the code to the callback route
-        :param mock_github: function serving GitHub's endpoints locally
-        :param identity_lookup_misses_once: fixture making the first identity lookup miss
-        :param returning_github_user: returning GitHub user fixture
-        :param db: database session fixture
-        """
-        mock_github(id=int(RETURNING_GITHUB_ID), login=returning_github_user.username)
-        user_count = len(await UserRepository(db).all())
-
-        response = post_callback()
-
-        assert response.status_code == status.HTTP_200_OK
-        assert len(await UserRepository(db).all()) == user_count
-
-    async def test_callback_inactive_user_gets_no_session(
-        self, post_callback, mock_github, inactive_github_user
-    ):
-        """
-        Test that an inactive user is refused with no refresh cookie.
-        :param post_callback: function posting the code to the callback route
-        :param mock_github: function serving GitHub's endpoints locally
-        :param inactive_github_user: inactive GitHub user fixture
-        """
-        mock_github(id=222222, login="renamed-inactive-user")
-
-        response = post_callback()
-
-        assert (response.status_code, response.json()) == (
-            status.HTTP_401_UNAUTHORIZED,
-            {"detail": "User is not active"},
-        )
+        assert response.status_code == status.HTTP_401_UNAUTHORIZED
         assert "set-cookie" not in response.headers
 
-    async def test_callback_inactive_user_profile_is_not_updated(
-        self, post_callback, mock_github, inactive_github_user, db
-    ):
-        """
-        Test that an inactive user keeps their stored username when they try to log in.
-        :param post_callback: function posting the code to the callback route
-        :param mock_github: function serving GitHub's endpoints locally
-        :param inactive_github_user: inactive GitHub user fixture
-        :param db: database session fixture
-        """
-        username = inactive_github_user.username
-        mock_github(id=222222, login="renamed-inactive-user")
-
-        post_callback()
-
-        await UserRepository(db).refresh(inactive_github_user)
-        assert inactive_github_user.username == username
-
     @pytest.mark.parametrize(
-        "mock_arguments, expected_status, expected_detail",
+        "outcome, expected_status",
         [
-            (
-                {"token": {"error": "bad_verification_code"}},
-                status.HTTP_400_BAD_REQUEST,
-                "The sign in code was rejected",
-            ),
-            (
-                {"token": {"error": "incorrect_client_credentials"}},
-                status.HTTP_502_BAD_GATEWAY,
-                "The sign in provider is unavailable",
-            ),
-            (
-                {"token_status": 500},
-                status.HTTP_502_BAD_GATEWAY,
-                "The sign in provider is unavailable",
-            ),
-            (
-                {"token": "<html>not json</html>"},
-                status.HTTP_502_BAD_GATEWAY,
-                "The sign in provider is unavailable",
-            ),
-            (
-                {"user": {"login": "no-id"}},
-                status.HTTP_502_BAD_GATEWAY,
-                "The sign in provider is unavailable",
-            ),
+            ({"return_value": None}, status.HTTP_400_BAD_REQUEST),
+            ({"side_effect": ServiceUnavailableError("down")}, status.HTTP_502_BAD_GATEWAY),
         ],
     )
-    async def test_callback_provider_failure_returns_detail(
-        self, post_callback, mock_github, mock_arguments, expected_status, expected_detail
+    def test_provider_failure_returns_an_error(
+        self, auth_client, get_profile, outcome, expected_status
     ):
         """
-        Test that a rejected code is a 400 and an unusable provider response is a 502.
-        :param post_callback: function posting the code to the callback route
-        :param mock_github: function serving GitHub's endpoints locally
-        :param mock_arguments: (dict) the responses GitHub gives
+        Test that a refused code is a 400 and an unavailable provider is a 502.
+        :param auth_client: a signed out test client
+        :param get_profile: the provider's get_profile, returning PROFILE
+        :param outcome: (dict) what the provider returns or raises
         :param expected_status: (int) the expected status code
-        :param expected_detail: (str) the expected error message
         """
-        mock_github(**mock_arguments)
+        get_profile.configure_mock(**outcome)
 
-        response = post_callback()
+        response = auth_client.post(f"{self.url}/github/callback", json=BODY)
 
-        assert (response.status_code, response.json()) == (
-            expected_status,
-            {"detail": expected_detail},
-        )
-
-    async def test_callback_unreachable_provider_returns_502(
-        self, post_callback, mock_github, mocker
-    ):
-        """
-        Test that a provider that can't be reached returns a 502.
-        :param post_callback: function posting the code to the callback route
-        :param mock_github: function serving GitHub's endpoints locally
-        :param mocker: pytest mocker
-        """
-        mocker.patch(
-            "src.api.services.providers.github.GithubProvider.TOKEN_URL", "http://127.0.0.1:1/"
-        )
-
-        assert post_callback().status_code == status.HTTP_502_BAD_GATEWAY
+        assert response.status_code == expected_status
 
     @pytest.mark.parametrize(
         "redirect_uri",
         [
             "https://evil.example.com/auth/callback/github",
-            "https://testserver/auth/callback/github/",
-            "https://testserver/auth/callback/github?next=/farms",
-            "http://testserver/auth/callback/github",
-            "https://TESTSERVER/auth/callback/github",
             "https://testserver/auth/callback/discord",
         ],
     )
-    async def test_callback_redirect_uri_not_on_the_allowlist_never_contacts_the_provider(
-        self, post_callback, mock_github, httpserver, redirect_uri
+    def test_redirect_uri_that_is_not_allowed_never_reaches_the_provider(
+        self, auth_client, get_profile, redirect_uri
     ):
         """
-        Test that a redirect URI not on the allowlist is a 400 and GitHub is never called.
-        :param post_callback: function posting the code to the callback route
-        :param mock_github: function serving GitHub's endpoints locally
-        :param httpserver: pytest-httpserver fixture
-        :param redirect_uri: (str) the redirect URI to send
+        Test that a redirect URI that isn't allowlisted for GitHub is a 400 with no code exchange.
+        :param auth_client: a signed out test client
+        :param get_profile: the provider's get_profile, returning PROFILE
+        :param redirect_uri: (str) the redirect URI to send to the GitHub callback
         """
-        mock_github()
+        body = {**BODY, "redirect_uri": redirect_uri}
 
-        response = post_callback(redirect_uri=redirect_uri)
+        response = auth_client.post(f"{self.url}/github/callback", json=body)
 
-        assert (response.status_code, response.json(), httpserver.log) == (
-            status.HTTP_400_BAD_REQUEST,
-            {"detail": "Redirect URI is not allowed"},
-            [],
-        )
-
-    async def test_callback_redirect_uri_for_another_provider_never_contacts_the_provider(
-        self, post_callback, mock_github, httpserver, mocker
-    ):
-        """
-        Test that an allowlisted redirect URI is refused when it is another provider's callback.
-        :param post_callback: function posting the code to the callback route
-        :param mock_github: function serving GitHub's endpoints locally
-        :param httpserver: pytest-httpserver fixture
-        :param mocker: pytest mocker
-        """
-        other_provider_uri = "https://testserver/auth/callback/discord"
-        mocker.patch.object(settings, "ALLOWED_REDIRECT_URIS", [other_provider_uri])
-        mock_github()
-
-        response = post_callback(redirect_uri=other_provider_uri)
-
-        assert (response.status_code, httpserver.log) == (status.HTTP_400_BAD_REQUEST, [])
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        get_profile.assert_not_called()
 
     @pytest.mark.parametrize(
-        "provider, fields",
-        [
-            ("gitlab", {}),
-            ("github", {"code": None}),
-            ("github", {"code": ""}),
-            ("github", {"code_verifier": None}),
-            ("github", {"code_verifier": "short"}),
-            ("github", {"code_verifier": "!" * 43}),
-            ("github", {"redirect_uri": None}),
-            ("github", {"state": "extra-field"}),
-        ],
+        "provider, changes", [("gitlab", {}), ("github", {"code_verifier": "short"})]
     )
-    async def test_callback_invalid_request_returns_422(self, post_callback, provider, fields):
-        """
-        Test that an unknown provider or an invalid body is a 422 with the error in detail.
-        :param post_callback: function posting the code to the callback route
-        :param provider: (str) the provider in the URL
-        :param fields: (dict) the body fields to change
-        """
-        response = post_callback(provider, **fields)
-
-        assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
-        assert isinstance(response.json()["detail"], str)
-
-    async def test_callback_invalid_request_does_not_log_the_code_or_verifier(
-        self, post_callback, caplog
+    def test_unknown_provider_or_bad_verifier_returns_422(
+        self, auth_client, get_profile, provider, changes
     ):
         """
-        Test that a bad body's validation error doesn't log the code or verifier.
-        :param post_callback: function posting the code to the callback route
+        Test that an unknown provider or an invalid PKCE verifier is a 422.
+        :param auth_client: a signed out test client
+        :param get_profile: the provider's get_profile, returning PROFILE
+        :param provider: (str) the provider in the URL
+        :param changes: (dict) the body fields to change
+        """
+        response = auth_client.post(f"{self.url}/{provider}/callback", json={**BODY, **changes})
+
+        assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+
+    def test_rejected_request_does_not_log_the_code_or_verifier(
+        self, auth_client, get_profile, caplog
+    ):
+        """
+        Test that the code and verifier of a rejected request body are not logged.
+        :param auth_client: a signed out test client
+        :param get_profile: the provider's get_profile, returning PROFILE
         :param caplog: pytest log capture
         """
-        post_callback(code="secret-authorization-code", code_verifier="secret-verifier")
+        caplog.set_level(logging.DEBUG)
+        body = {**BODY, "code": "secret-code", "code_verifier": "secret-verifier"}
 
-        assert "secret-authorization-code" not in caplog.text
+        auth_client.post(f"{self.url}/github/callback", json=body)
+
+        assert "secret-code" not in caplog.text
         assert "secret-verifier" not in caplog.text

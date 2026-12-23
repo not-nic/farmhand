@@ -68,14 +68,39 @@ class OAuthProvider(ABC):
         :return: (T) the validated body
         :raises ServiceUnavailableError: if the request fails, isn't a 200 or the body is unusable.
         """
+        response = await self._request(client, method, url, **kwargs)
+        return self._validate(response, model)
+
+    async def _request(
+        self, client: httpx2.AsyncClient, method: str, url: str, **kwargs: Any
+    ) -> httpx2.Response:
+        """
+        Send a request and return the response whatever its status.
+
+        :param client: (httpx2.AsyncClient) the client to send the request with
+        :param method: (str) the HTTP method
+        :param url: (str) the URL to call
+        :param kwargs: (Any) extra request arguments such as headers or form data
+        :return: (httpx2.Response) the response
+        :raises ServiceUnavailableError: if the provider can't be reached.
+        """
         try:
-            response = await client.request(method, url, **kwargs)
+            return await client.request(method, url, **kwargs)
         except httpx2.RequestError as exc:
             logger.warning(
                 "[%s Provider]: request failed with %s", self.provider, type(exc).__name__
             )
             raise ServiceUnavailableError("The provider could not be reached") from None
 
+    def _validate[T: BaseModel](self, response: httpx2.Response, model: type[T]) -> T:
+        """
+        Check a response is a 200 with a JSON body matching a model.
+
+        :param response: (httpx2.Response) the response to check
+        :param model: (type[T]) the pydantic model the body is validated against
+        :return: (T) the validated body
+        :raises ServiceUnavailableError: if the status is not 200 or the body is unusable.
+        """
         if response.status_code != httpx2.codes.OK:
             logger.warning(
                 "[%s Provider]: unexpected status %s", self.provider, response.status_code

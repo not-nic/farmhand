@@ -11,6 +11,7 @@ class IdentityProvider(StrEnum):
     """
 
     GITHUB = "github"
+    DISCORD = "discord"
 
 
 class GithubAppErrors(StrEnum):
@@ -23,6 +24,14 @@ class GithubAppErrors(StrEnum):
     UNAUTHORIZED_CLIENT = "unauthorized_client"
     UNSUPPORTED_GRANT_TYPE = "unsupported_grant_type"
     APPLICATION_SUSPENDED = "application_suspended"
+
+
+class DiscordTokenErrors(StrEnum):
+    """
+    Discord token errors meaning the authorization code was refused.
+    """
+
+    INVALID_GRANT = "invalid_grant"
 
 
 class FarmTypes(StrEnum):

@@ -13,51 +13,60 @@ from src.api.core.security import Security
 
 
 class TestSecurity:
-    def test_security_encode_and_decode_jwt(self, password_user):
+    def test_decode_jwt_returns_the_user_of_the_access_token(self, unit_test_user):
         """
-        Test that an access token is correctly created and decoded back into the claims of its user.
-        :param password_user: the password user fixture
+        Test that an access token decodes back into the claims of its user.
+        :param unit_test_user: the unit test user fixture
         """
-        decoded_payload = Security.decode_jwt(Security.create_access_token(password_user.id))
+        decoded_payload = Security.decode_jwt(Security.create_access_token(unit_test_user.id))
 
-        assert decoded_payload.sub == password_user.id
+        assert decoded_payload.sub == unit_test_user.id
 
-    def test_encode_jwt_failure_invalid_payload(self):
+    def test_decode_jwt_raises_when_the_token_has_expired(self, mocker, unit_test_user):
         """
-        Test that encoding fails when an invalid payload is provided.
-        """
-        with pytest.raises(AttributeError):
-            Security.encode_jwt(None)
-
-    def test_decode_jwt_raises_expired_signature_error(self, mocker, password_user):
-        """
-        Test that when given an expired token the Security.decode_jwt raises
-        a ExpiredSignatureError exception.
+        Test that an expired access token raises an ExpiredSignatureError.
         :param mocker: pytest mocker
-        :param password_user: the password user fixture
+        :param unit_test_user: the unit test user fixture
         """
         mocker.patch.object(settings, "JWT_ACCESS_TOKEN_LIFETIME", timedelta(seconds=-1))
-        expired_token = Security.create_access_token(password_user.id)
+        expired_token = Security.create_access_token(unit_test_user.id)
 
         with pytest.raises(jwt.ExpiredSignatureError):
             Security.decode_jwt(expired_token)
 
-    def test_decode_jwt_raises_invalid_token_error(self):
+    @pytest.mark.parametrize(
+        "setting, value",
+        [
+            ("JWT_ISSUER", "another-issuer"),
+            ("JWT_AUDIENCE", "another-audience"),
+            ("JWT_SECRET_KEY", "another-secret-key-0123456789abcdef0123"),
+            ("JWT_ALGORITHM", "HS512"),
+        ],
+    )
+    def test_decode_jwt_raises_when_a_setting_differs_from_token_creation(
+        self, mocker, unit_test_user, setting, value
+    ):
         """
-        Test that when given an invalid token the Security.decode_jwt raises
-        a InvalidTokenError exception.
+        Test that a token is refused when a JWT setting changes after the token was created.
+        :param mocker: pytest mocker
+        :param unit_test_user: the unit test user fixture
+        :param setting: (str) the JWT setting to change
+        :param value: (str) the new value of the setting
         """
+        token = Security.create_access_token(unit_test_user.id)
+        mocker.patch.object(settings, setting, value)
+
         with pytest.raises(jwt.InvalidTokenError):
-            Security.decode_jwt("invalid.jwt.token")
+            Security.decode_jwt(token)
 
     @pytest.mark.parametrize(
         "claims",
         [{"id": 123456, "auth_type": "github"}, {"id": str(uuid4()), "auth_type": "default"}],
     )
-    def test_decode_jwt_rejects_old_format_claims(self, claims):
+    def test_decode_jwt_raises_when_claims_are_missing(self, claims):
         """
-        Test that Security.decode_jwt raises an InvalidTokenError when the token has no 'sub' claim.
-        :param claims: (dict) the old format claims to encode
+        Test that decoding raises an InvalidTokenError when the token has no 'sub' claim.
+        :param claims: (dict) the claims to encode, which don't include the required ones
         """
         now = datetime.now(UTC)
         payload = {**claims, "exp": now + timedelta(minutes=5), "iat": now}
@@ -65,3 +74,10 @@ class TestSecurity:
 
         with pytest.raises(jwt.InvalidTokenError):
             Security.decode_jwt(token)
+
+    def test_decode_jwt_raises_when_the_token_is_malformed(self):
+        """
+        Test that a malformed token raises an InvalidTokenError.
+        """
+        with pytest.raises(jwt.InvalidTokenError):
+            Security.decode_jwt("invalid.jwt.token")

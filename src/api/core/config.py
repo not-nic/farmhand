@@ -101,6 +101,9 @@ class Settings(BaseSettingsConfig):
     GITHUB_CLIENT_ID: str
     GITHUB_CLIENT_SECRET: str
 
+    DISCORD_CLIENT_ID: str = ""
+    DISCORD_CLIENT_SECRET: str = ""
+
     @computed_field  # type: ignore[prop-decorator]
     @property
     def DATABASE_URL(self) -> PostgresDsn:
@@ -124,10 +127,14 @@ class TestSettings(BaseSettingsConfig):
     GITHUB_CLIENT_ID: str = "unit-testing"
     GITHUB_CLIENT_SECRET: str = "unit-testing"
 
+    DISCORD_CLIENT_ID: str = "unit-testing-discord"
+    DISCORD_CLIENT_SECRET: str = "unit-testing-discord-secret"
+
     JWT_SECRET_KEY: str = "unit-testing-secret-key-0123456789abcdef"
 
     ALLOWED_REDIRECT_URIS: Annotated[list[str], NoDecode] = [
-        "https://testserver/auth/callback/github"
+        "https://testserver/auth/callback/github",
+        "https://testserver/auth/callback/discord",
     ]
 
     DATABASE_URL: str = "sqlite+aiosqlite:///./instance/testdb.sqlite"

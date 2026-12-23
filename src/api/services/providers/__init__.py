@@ -4,10 +4,12 @@ Python module containing identity providers and the lookup of their implementati
 
 from src.api.constants import IdentityProvider
 from src.api.services.providers.base_provider import OAuthProvider
+from src.api.services.providers.discord import DiscordProvider
 from src.api.services.providers.github import GithubProvider
 
 PROVIDERS: dict[IdentityProvider, type[OAuthProvider]] = {
     IdentityProvider.GITHUB: GithubProvider,
+    IdentityProvider.DISCORD: DiscordProvider,
 }
 
 
