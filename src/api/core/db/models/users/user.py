@@ -8,7 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from src.api.core.db.models._model_base import SqlAlchemyBase
 
 if TYPE_CHECKING:
-    from src.api.core.db.models import Farm, UserIdentity
+    from src.api.core.db.models import Farm, RefreshToken, UserIdentity
 
 
 class User(SqlAlchemyBase):
@@ -20,11 +20,12 @@ class User(SqlAlchemyBase):
         username: the display name of the user, unique only among password accounts.
         email_address: the email address of the user, if they have one.
         avatar_url: the URL of the user's profile picture, if they have one.
-        password: the hashed password of the user (only set for password accounts, which log in with their username).
+        password: the hashed password of the user.
         name: the name of the user.
         created_at: the timestamp the user was created.
         is_active: boolean for if the user is active.
         identities: the identity provider accounts (e.g. GitHub) linked to the user.
+        refresh_tokens: the refresh tokens issued to the user.
 
     Required fields when creating a new user: username, name.
     """
@@ -55,11 +56,14 @@ class User(SqlAlchemyBase):
     identities: Mapped[list[UserIdentity]] = relationship(
         "UserIdentity", back_populates="user", cascade="all, delete-orphan"
     )
+    refresh_tokens: Mapped[list[RefreshToken]] = relationship(
+        "RefreshToken", back_populates="user", cascade="all, delete-orphan"
+    )
 
     @property
     def has_password(self) -> bool:
         """
-        Whether the user is a password account, rather than one that signs in with an identity provider.
+        Whether the user is a password account, not an identity provider one.
         """
         return self.password is not None
 

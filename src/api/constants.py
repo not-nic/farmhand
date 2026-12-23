@@ -13,6 +13,18 @@ class IdentityProvider(StrEnum):
     GITHUB = "github"
 
 
+class GithubAppErrors(StrEnum):
+    """
+    GitHub token errors meaning Farmhand's own OAuth app is set up wrong.
+    """
+
+    INCORRECT_CLIENT_CREDENTIALS = "incorrect_client_credentials"
+    INVALID_CLIENT = "invalid_client"
+    UNAUTHORIZED_CLIENT = "unauthorized_client"
+    UNSUPPORTED_GRANT_TYPE = "unsupported_grant_type"
+    APPLICATION_SUSPENDED = "application_suspended"
+
+
 class FarmTypes(StrEnum):
     """
     Types of farms a user can create, either a 'base' (game) farm

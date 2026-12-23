@@ -35,11 +35,13 @@ crops and more. 🌾
    SERVICE_USER_PASSWORD=<your_password>
    
    JWT_SECRET_KEY=<your_secret_key>
+   
+   CORS_ORIGINS=http://localhost:5173
+   ALLOWED_REDIRECT_URIS=http://localhost:5173/auth/callback/github
 
    # Only required if using GitHub OAuth
    GITHUB_CLIENT_ID=<your_client_id>
    GITHUB_CLIENT_SECRET=<your_secret>
-   GITHUB_OAUTH_CALLBACK_URL=http://localhost:8000/api/v1/auth/github/callback
    ```
 
 3. Start the service with docker:

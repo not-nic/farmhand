@@ -2,7 +2,6 @@
 Module for testing the Farmhand Security class.
 """
 
-import time
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -10,28 +9,18 @@ import jwt
 import pytest
 
 from src.api.core.config import settings
-from src.api.core.schema.users import TokenModel
 from src.api.core.security import Security
 
 
 class TestSecurity:
-    def test_security_encode_and_decode_jwt(self):
+    def test_security_encode_and_decode_jwt(self, password_user):
         """
-        Test that a valid TokenModel is correctly encoded into a JWT token
-        and correctly decoded into a JWT token.
+        Test that an access token is correctly created and decoded back into the claims of its user.
+        :param password_user: the password user fixture
         """
-        token_payload = TokenModel(
-            sub=uuid4(),
-            exp=datetime.now(UTC) + settings.JWT_TOKEN_EXPIRATION_TIME,
-            iat=datetime.now(UTC),
-        )
+        decoded_payload = Security.decode_jwt(Security.create_access_token(password_user.id))
 
-        encoded_token = Security.encode_jwt(token_payload)
-        decoded_payload = Security.decode_jwt(encoded_token)
-
-        assert decoded_payload.sub == token_payload.sub
-        assert decoded_payload.expires_at is not None
-        assert decoded_payload.issued_at is not None
+        assert decoded_payload.sub == password_user.id
 
     def test_encode_jwt_failure_invalid_payload(self):
         """
@@ -40,21 +29,17 @@ class TestSecurity:
         with pytest.raises(AttributeError):
             Security.encode_jwt(None)
 
-    def test_decode_jwt_raises_expired_signature_error(self):
+    def test_decode_jwt_raises_expired_signature_error(self, mocker, password_user):
         """
         Test that when given an expired token the Security.decode_jwt raises
         a ExpiredSignatureError exception.
+        :param mocker: pytest mocker
+        :param password_user: the password user fixture
         """
-
-        token = TokenModel(
-            sub=uuid4(),
-            exp=datetime.now(UTC) + timedelta(milliseconds=5),
-            iat=datetime.now(UTC),
-        )
+        mocker.patch.object(settings, "JWT_ACCESS_TOKEN_LIFETIME", timedelta(seconds=-1))
+        expired_token = Security.create_access_token(password_user.id)
 
         with pytest.raises(jwt.ExpiredSignatureError):
-            expired_token = Security.encode_jwt(token)
-            time.sleep(0.05)
             Security.decode_jwt(expired_token)
 
     def test_decode_jwt_raises_invalid_token_error(self):

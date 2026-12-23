@@ -48,11 +48,11 @@ class TestUserRoutes:
         self, client_for_user, request, new_user_payload, user_fixture, expected_status
     ):
         """
-        Test that creating a user returns 401 when signed out and 403 when signed in as a user who isn't the service user, including a GitHub user sharing its username.
+        Test that creating a user returns 401 signed out and 403 for anyone but the service user.
         :param client_for_user: function building a test client signed in as a user
         :param request: pytest request, used to get the user fixture
         :param new_user_payload: create user request body fixture
-        :param user_fixture: (str | None) name of the user fixture to sign in as, or None to be signed out
+        :param user_fixture: (str | None) name of the user fixture to sign in as, or None
         :param expected_status: (int) the expected response status
         """
         user = request.getfixturevalue(user_fixture) if user_fixture else None
@@ -75,7 +75,7 @@ class TestUserRoutes:
     @pytest.mark.parametrize("user_fixture", ["inactive_user", "deleted_user"])
     def test_get_user_info_rejects_unusable_user(self, client_for_user, request, user_fixture):
         """
-        Test that the same 401 is returned when the token belongs to an inactive user or one that no longer exists.
+        Test that a 401 is returned when the token's user is inactive or no longer exists.
         :param client_for_user: function building a test client signed in as a user
         :param request: pytest request, used to get the user fixture
         :param user_fixture: (str) name of the user fixture to sign in as
@@ -172,16 +172,17 @@ class TestUserRoutes:
     )
     def test_get_user_info_rejects_old_format_token(self, client_for_user, claims):
         """
-        Test that a 401 is returned when the token has the old claims, with an integer GitHub id or no 'sub'.
+        Test that a 401 is returned when the token has the old claims.
         :param client_for_user: function building a test client signed in as a user
         :param claims: (dict) the old format claims to encode
         """
         now = datetime.now(UTC)
         payload = {**claims, "exp": now + timedelta(minutes=5), "iat": now}
         user_client = client_for_user(None)
-        user_client.cookies["farmhand_user"] = jwt.encode(
+        access_token = jwt.encode(
             payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM
         )
+        user_client.headers["Authorization"] = f"Bearer {access_token}"
 
         response = user_client.get(f"{self.url}/me")
 
