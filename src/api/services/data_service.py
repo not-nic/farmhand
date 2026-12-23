@@ -17,7 +17,7 @@ from src.api.core.schema.maps.maps import (
     MapPreviewResponse,
 )
 from src.api.core.schema.pagination import Page
-from src.api.exceptions.farmhand_data_api_exceptions import ServiceUnavailableError
+from src.api.exceptions.service_exceptions import ServiceUnavailableError
 
 
 class DataApiService:

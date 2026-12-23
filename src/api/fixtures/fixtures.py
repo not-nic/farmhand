@@ -33,7 +33,7 @@ class Fixtures:
 
         async with db_session() as session:
             user_repository = UserRepository(session)
-            service_user = await user_repository.get_by_username(
+            service_user = await user_repository.get_password_user(
                 username=settings.SERVICE_USER_USERNAME
             )
 

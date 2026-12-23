@@ -12,56 +12,48 @@ Dependencies:
     - CurrentUser: Fetches the current authenticated user.
 """
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
-from src.api.core.dependencies import CurrentUser, SessionDep
+from src.api.core.dependencies import CurrentUser, SessionDep, is_service_user
 from src.api.core.repositories import UserRepository
-from src.api.core.schema.users import UserCreate
+from src.api.core.schema.users import UserCreate, UserCreatedResponse, UserResponse
 from src.api.core.security import Security
 
 router = APIRouter(prefix="/users", tags=["users"])
 
 
 @router.get("/me")
-async def get_user_info(current_user: CurrentUser) -> dict:
+async def get_user_info(current_user: CurrentUser) -> UserResponse:
     """
-    (Temp) Get the information of a current logged-in user.
+    Get the information of a current logged-in user.
     :param current_user: current user dependency
-    :return: (dict) of the current user details
+    :return: (UserResponse) the current user's details
     """
-    # TODO: Make this response return a pydantic object
-    return {
-        "email": current_user.email_address,
-        "username": current_user.username,
-        "name": current_user.name,
-        "created_at": current_user.created_at,
-    }
+    return UserResponse(
+        email=current_user.email_address,
+        username=current_user.username,
+        name=current_user.name,
+        avatar_url=current_user.avatar_url,
+        created_at=current_user.created_at,
+    )
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
-async def create_user(user_create: UserCreate, db: SessionDep) -> dict:
+@router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(is_service_user)])
+async def create_user(user_create: UserCreate, db: SessionDep) -> UserCreatedResponse:
     """
     Create a new user in the service
     :param user_create: create user pydantic model
     :param db: database session dependency
-    :return: 201 Created message if successful.
+    :return: (UserCreatedResponse) message confirming the account was created.
     """
     user_repository = UserRepository(db)
 
-    exists_by_username = await user_repository.get_by_username(user_create.username)
-    exists_by_email = await user_repository.get_by_email(user_create.email_address)
-
-    if exists_by_username:
+    if await user_repository.get_password_user(user_create.username):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Username already taken"
-        )
-
-    if exists_by_email:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered"
         )
 
     user_create.password = Security.get_password_hash(user_create.password)
     await user_repository.create(**user_create.model_dump())
 
-    return {"message": "Account created successfully"}
+    return UserCreatedResponse(message="Account created successfully")

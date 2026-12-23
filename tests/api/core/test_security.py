@@ -2,111 +2,82 @@
 Module for testing the Farmhand Security class.
 """
 
-import time
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import jwt
 import pytest
 
-from src.api.constants import AuthTypes
 from src.api.core.config import settings
-from src.api.core.db.models import User
-from src.api.core.repositories import UserRepository
-from src.api.core.schema.users import TokenModel
 from src.api.core.security import Security
 
 
 class TestSecurity:
-    async def test_get_user_by_default_auth_type(self, db, unit_test_user: User):
+    def test_decode_jwt_returns_the_user_of_the_access_token(self, unit_test_user):
         """
-        Test that when passed a TokenModel containing a 'default' AuthType claim
-        the user is retrieved by their id and returned.
-        :param db: database fixture
-        :param unit_test_user: Create unit test user fixture
+        Test that an access token decodes back into the claims of its user.
+        :param unit_test_user: the unit test user fixture
         """
-        expected_token = TokenModel(
-            id=unit_test_user.id,
-            auth_type=AuthTypes.DEFAULT,
-            exp=datetime.now(UTC) + settings.JWT_TOKEN_EXPIRATION_TIME,
-            iat=datetime.now(UTC),
-        )
+        decoded_payload = Security.decode_jwt(Security.create_access_token(unit_test_user.id))
 
-        user_repository = UserRepository(db)
-        expected_user = await Security.get_user_by_auth_type(
-            token=expected_token, user_repository=user_repository
-        )
+        assert decoded_payload.sub == unit_test_user.id
 
-        assert expected_user == unit_test_user
-
-    async def test_get_user_by_github_auth_type(self, db, github_user: User):
+    def test_decode_jwt_raises_when_the_token_has_expired(self, mocker, unit_test_user):
         """
-        Test that when passed a TokenModel containing a 'GitHub' AuthType claim
-        the user is retrieved by their GitHub id and returned.
-        :param db: Create database fixture.
-        :param github_user: GitHub Unit Testing user.
+        Test that an expired access token raises an ExpiredSignatureError.
+        :param mocker: pytest mocker
+        :param unit_test_user: the unit test user fixture
         """
-        expected_token = TokenModel(
-            id=github_user.github_id,
-            auth_type=AuthTypes.GITHUB,
-            exp=datetime.now(UTC) + settings.GITHUB_TOKEN_EXPIRATION_TIME,
-            iat=datetime.now(UTC),
-        )
-
-        user_repository = UserRepository(db)
-        expected_user = await Security.get_user_by_auth_type(
-            token=expected_token, user_repository=user_repository
-        )
-        assert expected_user == github_user
-
-    def test_security_encode_and_decode_jwt(self):
-        """
-        Test that a valid TokenModel is correctly encoded into a JWT token
-        and correctly decoded into a JWT token.
-        """
-        token_payload = TokenModel(
-            id=12345,
-            auth_type=AuthTypes.GITHUB,
-            exp=datetime.now(UTC) + settings.GITHUB_TOKEN_EXPIRATION_TIME,
-            iat=datetime.now(UTC),
-        )
-
-        encoded_token = Security.encode_jwt(token_payload)
-        decoded_payload = Security.decode_jwt(encoded_token)
-
-        assert decoded_payload.id == token_payload.id
-        assert decoded_payload.auth_type == token_payload.auth_type
-        assert decoded_payload.expires_at is not None
-        assert decoded_payload.issued_at is not None
-
-    def test_encode_jwt_failure_invalid_payload(self):
-        """
-        Test that encoding fails when an invalid payload is provided.
-        """
-        with pytest.raises(AttributeError):
-            Security.encode_jwt(None)
-
-    def test_decode_jwt_raises_expired_signature_error(self):
-        """
-        Test that when given an expired token the Security.decode_jwt raises
-        a ExpiredSignatureError exception.
-        """
-
-        token = TokenModel(
-            id=12345,
-            auth_type=AuthTypes.DEFAULT,
-            exp=datetime.now(UTC) + timedelta(milliseconds=5),
-            iat=datetime.now(UTC),
-        )
+        mocker.patch.object(settings, "JWT_ACCESS_TOKEN_LIFETIME", timedelta(seconds=-1))
+        expired_token = Security.create_access_token(unit_test_user.id)
 
         with pytest.raises(jwt.ExpiredSignatureError):
-            expired_token = Security.encode_jwt(token)
-            time.sleep(0.05)
             Security.decode_jwt(expired_token)
 
-    def test_decode_jwt_raises_invalid_token_error(self):
+    @pytest.mark.parametrize(
+        "setting, value",
+        [
+            ("JWT_ISSUER", "another-issuer"),
+            ("JWT_AUDIENCE", "another-audience"),
+            ("JWT_SECRET_KEY", "another-secret-key-0123456789abcdef0123"),
+            ("JWT_ALGORITHM", "HS512"),
+        ],
+    )
+    def test_decode_jwt_raises_when_a_setting_differs_from_token_creation(
+        self, mocker, unit_test_user, setting, value
+    ):
         """
-        Test that when given an invalid token the Security.decode_jwt raises
-        a InvalidTokenError exception.
+        Test that a token is refused when a JWT setting changes after the token was created.
+        :param mocker: pytest mocker
+        :param unit_test_user: the unit test user fixture
+        :param setting: (str) the JWT setting to change
+        :param value: (str) the new value of the setting
+        """
+        token = Security.create_access_token(unit_test_user.id)
+        mocker.patch.object(settings, setting, value)
+
+        with pytest.raises(jwt.InvalidTokenError):
+            Security.decode_jwt(token)
+
+    @pytest.mark.parametrize(
+        "claims",
+        [{"id": 123456, "auth_type": "github"}, {"id": str(uuid4()), "auth_type": "default"}],
+    )
+    def test_decode_jwt_raises_when_claims_are_missing(self, claims):
+        """
+        Test that decoding raises an InvalidTokenError when the token has no 'sub' claim.
+        :param claims: (dict) the claims to encode, which don't include the required ones
+        """
+        now = datetime.now(UTC)
+        payload = {**claims, "exp": now + timedelta(minutes=5), "iat": now}
+        token = jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+
+        with pytest.raises(jwt.InvalidTokenError):
+            Security.decode_jwt(token)
+
+    def test_decode_jwt_raises_when_the_token_is_malformed(self):
+        """
+        Test that a malformed token raises an InvalidTokenError.
         """
         with pytest.raises(jwt.InvalidTokenError):
             Security.decode_jwt("invalid.jwt.token")

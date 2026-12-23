@@ -4,6 +4,7 @@ see: base_repository.py to see the base repository to inherit from.
 """
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.core.db.models import User
@@ -18,29 +19,27 @@ class UserRepository(Repository[User]):
     def __init__(self, db: AsyncSession):
         super().__init__(db, User)
 
-    async def get_by_username(self, username: str) -> User | None:
+    async def get_password_user(self, username: str) -> User | None:
         """
-        get a user by their username
-        :param username:
-        :return: the user that matches the username, or none.
+        Get a password account by its username, ignoring identity provider users.
+
+        :param username: (str) the username of the password account
+        :return: (User | None) the password account with the username, or None.
         """
-        stmt = select(User).where(User.username == username)
+        stmt = select(User).where(User.username == username, User.password.is_not(None))
         return (await self.db.execute(stmt)).scalars().first()
 
-    async def get_by_email(self, email: str) -> User | None:
+    async def add_provider_user(self, user: User) -> User | None:
         """
-        get a user by their email
-        :param email: the users email
-        :return: the user that matches the email, or none.
-        """
-        stmt = select(User).where(User.email_address == email)
-        return (await self.db.execute(stmt)).scalars().first()
+        Add a new user with their identity without committing.
 
-    async def get_by_github_id(self, github_id: int) -> User | None:
+        A concurrent first login can insert the identity first, which rolls back the session.
+
+        :param user: (User) the new user, with their identity
+        :return: (User | None) the added user, or None if the identity already exists.
         """
-        get a user by their email
-        :param github_id: the users GitHub ID.
-        :return: the user that matches the email, or none.
-        """
-        stmt = select(User).where(User.github_id == github_id)
-        return (await self.db.execute(stmt)).scalars().first()
+        try:
+            return await self.add(user)
+        except IntegrityError:
+            await self.db.rollback()
+            return None

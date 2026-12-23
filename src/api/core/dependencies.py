@@ -7,9 +7,9 @@ from uuid import UUID
 
 import jwt
 from fastapi import Depends, HTTPException, Path
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
-from starlette.requests import Request
 
 from src.api.core.config import settings
 from src.api.core.db import get_db
@@ -32,35 +32,51 @@ from src.api.services.tasks_service import TaskService
 
 SessionDep = Annotated[AsyncSession, Depends(get_db)]
 
+bearer_scheme = HTTPBearer(auto_error=False)
+BEARER_CHALLENGE = {"WWW-Authenticate": "Bearer"}
 
-async def get_current_user(request: Request, db: SessionDep) -> User:
+
+async def get_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    db: SessionDep,
+) -> User:
     """
-    Function to get the current user based on the JWT token stored in the user's
-    session.
-    :param request: the users request object
+    Get the current user from the access token in the Authorization header.
+    :param credentials: the bearer credentials of the request, if it has any
+    :param db: database session
     :return: (User) the user associated with the request.
     """
-    session_token = request.cookies.get("farmhand_user")
-
-    if not session_token:
+    if credentials is None:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing authentication token"
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing authentication token",
+            headers=BEARER_CHALLENGE,
         )
 
     try:
         user_repository = UserRepository(db)
-        token = Security.decode_jwt(session_token)
-        user = await Security.get_user_by_auth_type(token, user_repository)
+        token = Security.decode_jwt(credentials.credentials)
+        user = await user_repository.get_by_id(token.sub)
 
     except jwt.ExpiredSignatureError:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token has expired")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token has expired",
+            headers=BEARER_CHALLENGE,
+        )
     except jwt.InvalidTokenError:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid authentication token"
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication token",
+            headers=BEARER_CHALLENGE,
         )
 
-    if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    if not user or not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Could not validate credentials",
+            headers=BEARER_CHALLENGE,
+        )
 
     return user
 
@@ -76,10 +92,7 @@ def is_service_user(current_user: CurrentUser) -> bool:
     :return: (Bool) if the current user is the service-user
     """
 
-    if (
-        current_user.username != settings.SERVICE_USER_USERNAME
-        or current_user.email_address != settings.SERVICE_USER_EMAIL
-    ):
+    if current_user.username != settings.SERVICE_USER_USERNAME or not current_user.has_password:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have permission to access this resource.",

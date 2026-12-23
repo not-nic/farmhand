@@ -5,14 +5,33 @@ Collection of Enums used within the Farmhand service.
 from enum import StrEnum
 
 
-class AuthTypes(StrEnum):
+class IdentityProvider(StrEnum):
     """
-    Constants for authentication types, i.e. default (username/password)
-    and oauth e.g. GitHub.
+    Identity providers a user can sign in with.
     """
 
-    DEFAULT = "default"
     GITHUB = "github"
+    DISCORD = "discord"
+
+
+class GithubAppErrors(StrEnum):
+    """
+    GitHub token errors meaning Farmhand's own OAuth app is set up wrong.
+    """
+
+    INCORRECT_CLIENT_CREDENTIALS = "incorrect_client_credentials"
+    INVALID_CLIENT = "invalid_client"
+    UNAUTHORIZED_CLIENT = "unauthorized_client"
+    UNSUPPORTED_GRANT_TYPE = "unsupported_grant_type"
+    APPLICATION_SUSPENDED = "application_suspended"
+
+
+class DiscordTokenErrors(StrEnum):
+    """
+    Discord token errors meaning the authorization code was refused.
+    """
+
+    INVALID_GRANT = "invalid_grant"
 
 
 class FarmTypes(StrEnum):

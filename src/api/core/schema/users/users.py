@@ -2,7 +2,9 @@
 Python module containing pydantic models for Users.
 """
 
-from pydantic import BaseModel, Field, model_validator
+from datetime import datetime
+
+from pydantic import BaseModel
 
 
 class UserCreate(BaseModel):
@@ -16,24 +18,21 @@ class UserCreate(BaseModel):
     name: str
 
 
-class GithubUser(BaseModel):
+class UserResponse(BaseModel):
     """
-    Pydantic model for a user that has authenticated with GitHub.
+    Response model for the current logged-in user's details.
     """
 
-    id: int
-    username: str = Field(alias="login")
+    email: str | None
+    username: str
     name: str
-    email: str | None = None
+    avatar_url: str | None
+    created_at: datetime
 
-    @model_validator(mode="after")
-    def validate_github_email(self):
-        """
-        set a default @github.com email if no email is found in scopes.
-        :return: GithubUser Pydantic model.
-        """
-        self.email = self.email or f"{self.username}@github.com"
-        return self
 
-    class Config:
-        populate_by_name = True
+class UserCreatedResponse(BaseModel):
+    """
+    Response model for a successfully created user.
+    """
+
+    message: str

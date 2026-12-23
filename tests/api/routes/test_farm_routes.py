@@ -17,7 +17,7 @@ from src.api.core.repositories import (
     SeasonRepository,
     TaskBoardRepository,
 )
-from src.api.exceptions.farmhand_data_api_exceptions import ServiceUnavailableError
+from src.api.exceptions.service_exceptions import ServiceUnavailableError
 from tests.conftest import UNIT_TESTING_USER
 
 
