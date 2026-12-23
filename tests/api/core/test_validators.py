@@ -23,16 +23,16 @@ class TestValidators:
         with pytest.raises(ValueError, match="Invalid month"):
             Validators.validate_month_names(["Not A Month"])
 
-    def test_validate_github_email_if_exists(self):
+    def test_github_user_keeps_a_null_email(self):
         """
-        Test that when validating an existing email it remains unchanged.
-        """
-        user = GithubUser(id=1234, login="spegg", email="simon-pegg@hotfuzz.com", name="simon pegg")
-        assert user.email == "simon-pegg@hotfuzz.com"
-
-    def test_validate_github_email_if_not_exists(self):
-        """
-        Test that a GitHub email is created when one does not exist.
+        Test that a GitHub user with no email keeps a null email.
         """
         user = GithubUser(id=1234, login="spegg", name="simon pegg")
-        assert user.email == "spegg@github.com"
+        assert user.email is None
+
+    def test_github_user_without_a_name_uses_the_username(self):
+        """
+        Test that a GitHub user with no display name has their username as their name.
+        """
+        user = GithubUser(id=1234, login="spegg", name=None)
+        assert user.name == "spegg"

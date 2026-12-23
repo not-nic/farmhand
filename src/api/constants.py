@@ -5,13 +5,11 @@ Collection of Enums used within the Farmhand service.
 from enum import StrEnum
 
 
-class AuthTypes(StrEnum):
+class IdentityProvider(StrEnum):
     """
-    Constants for authentication types, i.e. default (username/password)
-    and oauth e.g. GitHub.
+    Identity providers a user can sign in with.
     """
 
-    DEFAULT = "default"
     GITHUB = "github"
 
 

@@ -21,15 +21,14 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 
-from src.api.constants import AuthTypes
 from src.api.core.config import settings
 from src.api.core.db.models.users import User
 from src.api.core.dependencies import SessionDep, get_current_user
-from src.api.core.logger import logger
 from src.api.core.repositories import UserRepository
 from src.api.core.schema.login import LoginRequest
 from src.api.core.schema.users import GithubUser, TokenModel
 from src.api.core.security import Security, github
+from src.api.services.user_service import UserService
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -44,15 +43,19 @@ async def login(login_request: LoginRequest, db: SessionDep, response: Response)
     :return:
     """
     user_repository = UserRepository(db)
-    user: User = await user_repository.get_by_username(login_request.username)
+    user: User = await user_repository.get_password_user(login_request.username)
 
-    if not user or not Security.verify_password(login_request.password, user.password):
+    if (
+        not user
+        or not user.is_active
+        or not Security.verify_password(login_request.password, user.password)
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Username or password is incorrect"
         )
 
     payload = TokenModel(
-        id=user.id,
+        sub=user.id,
         exp=datetime.now(UTC) + settings.JWT_TOKEN_EXPIRATION_TIME,
         iat=datetime.now(UTC),
     )
@@ -77,34 +80,23 @@ async def github_login(request: Request) -> Response:
 async def authenticate_github(request: Request, db: SessionDep) -> Response:
     """
     Authenticate the user with a GitHub access token and create a user if
-    they do not exist. Then encode the GitHub id into a JWT to be used on
+    they do not exist. Then encode the Farmhand user id into a JWT to be used on
      requests to the service.
 
     :param request: the users request
     :param db: database session
-    :return: (jwt) session token containing the users GitHub id.
+    :return: (jwt) session token containing the users id, or a 401 if the user is not active.
     """
-    user_repository = UserRepository(db)
-
     token = await github.authorize_access_token(request)
     response = await github.get("https://api.github.com/user", token=token)
 
-    github_user = GithubUser(**response.json())
-    user = await user_repository.get_by_github_id(github_user.id)
+    user = await UserService(db).get_or_create_github_user(GithubUser(**response.json()))
 
-    # Create user if it does not exist
-    if not user:
-        logger.info("[Github Auth]: User does not exist, creating a new user")
-        await user_repository.create(
-            github_id=github_user.id,
-            email_address=github_user.email,
-            username=github_user.username,
-            name=github_user.name,
-        )
+    if not user.is_active:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User is not active")
 
     payload = TokenModel(
-        id=github_user.id,
-        auth_type=AuthTypes.GITHUB,
+        sub=user.id,
         exp=datetime.now(UTC) + settings.GITHUB_TOKEN_EXPIRATION_TIME,
         iat=datetime.now(UTC),
     )

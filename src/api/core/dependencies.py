@@ -50,7 +50,7 @@ async def get_current_user(request: Request, db: SessionDep) -> User:
     try:
         user_repository = UserRepository(db)
         token = Security.decode_jwt(session_token)
-        user = await Security.get_user_by_auth_type(token, user_repository)
+        user = await user_repository.get_by_id(token.sub)
 
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token has expired")
@@ -59,8 +59,10 @@ async def get_current_user(request: Request, db: SessionDep) -> User:
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid authentication token"
         )
 
-    if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    if not user or not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Could not validate credentials"
+        )
 
     return user
 
@@ -76,10 +78,7 @@ def is_service_user(current_user: CurrentUser) -> bool:
     :return: (Bool) if the current user is the service-user
     """
 
-    if (
-        current_user.username != settings.SERVICE_USER_USERNAME
-        or current_user.email_address != settings.SERVICE_USER_EMAIL
-    ):
+    if current_user.username != settings.SERVICE_USER_USERNAME or not current_user.has_password:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have permission to access this resource.",

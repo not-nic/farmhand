@@ -14,13 +14,14 @@ from src.api.core.db.models.seasons import (
     SeasonFarmlandEvent,
 )
 from src.api.core.db.models.tasks import Task, TaskBoard, TaskColumn
-from src.api.core.db.models.users import User
+from src.api.core.db.models.users import User, UserIdentity
 
 __all__ = [
     "Farm",
     "Farmland",
     "BaseGameFarmlandState",
     "User",
+    "UserIdentity",
     "Crop",
     "Task",
     "TaskBoard",

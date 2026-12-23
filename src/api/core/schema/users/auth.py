@@ -3,18 +3,16 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_serializer
 
-from src.api.constants import AuthTypes
 from src.api.core.schema.serializers import Serializers
 
 
 class TokenModel(BaseModel):
     """
-    pydantic model for the JWT Token used in the username/password login and github
-    authentication.
+    pydantic model for the JWT Token used in the username/password login and GitHub
+    authentication, where the subject is always the Farmhand user's id.
     """
 
-    id: int | UUID
-    auth_type: AuthTypes = Field(default=AuthTypes.DEFAULT)
+    sub: UUID
     expires_at: datetime = Field(alias="exp")
     issued_at: datetime = Field(alias="iat")
 

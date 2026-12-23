@@ -13,10 +13,12 @@ from .season_repository import SeasonRepository
 from .task_board_repository import TaskBoardRepository
 from .task_column_repository import TaskColumnRepository
 from .task_repository import TaskRepository
+from .user_identity_repository import UserIdentityRepository
 from .user_repository import UserRepository
 
 __all__ = [
     "UserRepository",
+    "UserIdentityRepository",
     "Repository",
     "FarmlandRepository",
     "FarmRepository",

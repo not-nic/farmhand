@@ -7,11 +7,9 @@ import bcrypt
 import jwt
 from authlib.integrations.starlette_client import OAuth
 from fastapi.security import OAuth2PasswordBearer
+from pydantic import ValidationError
 
-from src.api.constants import AuthTypes
 from src.api.core.config import settings
-from src.api.core.db.models.users import User
-from src.api.core.repositories import UserRepository
 from src.api.core.schema.users import TokenModel
 
 reusable_oauth2 = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/auth/login")
@@ -57,24 +55,6 @@ class Security:
         return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
     @staticmethod
-    async def get_user_by_auth_type(
-        token: TokenModel, user_repository: UserRepository
-    ) -> User | None:
-        """
-        Get a user based on the auth claim in the JWT Token.
-        :param token: The JWT token values
-        :param user_repository: the User Repository instance
-        :return: (User) if it exists for the matching auth type.
-        """
-        if token.auth_type == AuthTypes.DEFAULT:
-            return await user_repository.get_by_id(token.id)
-
-        if token.auth_type == AuthTypes.GITHUB:
-            return await user_repository.get_by_github_id(token.id)
-
-        return None
-
-    @staticmethod
     def encode_jwt(payload: TokenModel) -> str:
         """
         Encode a JWT token with a TokenModel payload.
@@ -93,6 +73,7 @@ class Security:
         Decode a JWT token back into a TokenModel.
         :param token: (str) Encoded JWT token.
         :return: (TokenModel) of the decoded JWT data.
+        :raises jwt.InvalidTokenError: if the token is invalid, or its claims are not a valid TokenModel.
         """
         try:
             payload = jwt.decode(
@@ -101,3 +82,5 @@ class Security:
             return TokenModel(**payload)
         except jwt.ExpiredSignatureError, jwt.InvalidTokenError:
             raise
+        except ValidationError as error:
+            raise jwt.InvalidTokenError("Token claims are not valid") from error

@@ -18,29 +18,12 @@ class UserRepository(Repository[User]):
     def __init__(self, db: AsyncSession):
         super().__init__(db, User)
 
-    async def get_by_username(self, username: str) -> User | None:
+    async def get_password_user(self, username: str) -> User | None:
         """
-        get a user by their username
-        :param username:
-        :return: the user that matches the username, or none.
-        """
-        stmt = select(User).where(User.username == username)
-        return (await self.db.execute(stmt)).scalars().first()
+        Get a password account by its username, ignoring users that sign in with an identity provider.
 
-    async def get_by_email(self, email: str) -> User | None:
+        :param username: (str) the username of the password account
+        :return: (User | None) the password account with the username, or None.
         """
-        get a user by their email
-        :param email: the users email
-        :return: the user that matches the email, or none.
-        """
-        stmt = select(User).where(User.email_address == email)
-        return (await self.db.execute(stmt)).scalars().first()
-
-    async def get_by_github_id(self, github_id: int) -> User | None:
-        """
-        get a user by their email
-        :param github_id: the users GitHub ID.
-        :return: the user that matches the email, or none.
-        """
-        stmt = select(User).where(User.github_id == github_id)
+        stmt = select(User).where(User.username == username, User.password.is_not(None))
         return (await self.db.execute(stmt)).scalars().first()
