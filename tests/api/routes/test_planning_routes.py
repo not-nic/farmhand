@@ -391,6 +391,7 @@ class TestPlanningRoutes:
         lime_flag = next(flag for flag in farmland_plan["flags"] if flag["kind"] == "lime")
 
         assert farmland_plan["lime"]["status"] == "due"
+        assert farmland_plan["lime"]["cost"] > 0
         assert lime_flag["state"] == "required"
 
     def test_lime_flag_required_after_three_harvests_since_liming(

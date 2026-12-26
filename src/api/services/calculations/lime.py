@@ -16,6 +16,7 @@ from src.api.services.calculations.game_values import (
     LIME_HEAVY_SHARE_THRESHOLD,
     LIME_LITERS_PER_HA_PER_STEP,
     LIME_PH_STEP,
+    LIME_PRICE_PER_LITER,
     PH_DROP_PER_HARVEST,
 )
 from src.api.services.calculations.soil_zones import RateRange, SoilZones
@@ -55,6 +56,7 @@ class LimePlanResult:
     ph_drop_range: RateRange
     rate_range: RateRange
     field_total_liters: float
+    cost: float
     ideal_ph_range: RateRange
     harvests_since_limed: int | None
 
@@ -121,12 +123,14 @@ class LimeCalculator:
 
         drop_rate = SoilZones.mapping_rate(drop_per_zone)
         rate_rate = SoilZones.mapping_rate(rate_per_zone)
+        field_total_liters = self.zones.total(rate_rate)
 
         return LimePlanResult(
             status=status,
             ph_drop_range=self.zones.range_of(drop_rate),
             rate_range=self.zones.range_of(rate_rate),
-            field_total_liters=self.zones.total(rate_rate),
+            field_total_liters=field_total_liters,
+            cost=field_total_liters * LIME_PRICE_PER_LITER,
             ideal_ph_range=self.zones.range_of(SoilZones.soil_rate(IDEAL_PH)),
             harvests_since_limed=harvests_since_limed,
         )

@@ -52,6 +52,9 @@ class NitrogenSourceValues:
 # Base game seed price, per litre.
 BASE_SEED_PRICE = 1.26
 
+# Base game lime price, per litre.
+LIME_PRICE_PER_LITER = 0.225
+
 # Base game fertiliser prices, per litre.
 FERTILIZER_PRICE_PER_LITER: dict[FertilizerTypes, float] = {
     FertilizerTypes.SOLID: 1.92,
