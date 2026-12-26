@@ -449,6 +449,7 @@ class SeasonPlanService:
             ph_drop_range=Range.from_rate_range(result.ph_drop_range),
             rate_range=Range.from_rate_range(result.rate_range),
             field_total_l=result.field_total_liters,
+            cost=result.cost,
             harvests_since_limed=result.harvests_since_limed,
             next_due_season=due_season,
             last_limed_season=history.limed_season_number,

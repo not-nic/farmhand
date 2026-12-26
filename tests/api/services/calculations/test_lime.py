@@ -4,6 +4,7 @@ Python module containing unit tests for the lime calculator.
 
 import pytest
 
+from src.api.services.calculations.game_values import LIME_PRICE_PER_LITER
 from src.api.services.calculations.lime import LimeCalculator, LimeHistory, LimeStatus
 
 
@@ -107,6 +108,21 @@ class TestLimeCalculator:
         plan = LimeCalculator(light_farmland).build_plan(harvests_since_limed, limed_this_season)
 
         assert plan.status == expected_status
+
+    @pytest.mark.parametrize("limed_this_season", [False, True])
+    def test_build_plan_cost_is_the_field_total_litres_at_the_lime_price(
+        self, precision_farming_farmlands, limed_this_season
+    ) -> None:
+        """
+        Test that the lime cost is the field total litres at the lime price, whatever the status.
+
+        :param precision_farming_farmlands: (list[Farmland]) precision farming farmlands
+        :param limed_this_season: (bool) whether the farmland has been limed this season
+        """
+        light_farmland = precision_farming_farmlands[0]
+        plan = LimeCalculator(light_farmland).build_plan(3, limed_this_season)
+
+        assert plan.cost == pytest.approx(plan.field_total_liters * LIME_PRICE_PER_LITER)
 
     def test_history_counts_harvests_since_lime_ignoring_fallow_and_cropless_seasons(
         self, limed_season_farmlands

@@ -127,6 +127,7 @@ class LimePlanResponse(BaseModel):
     ph_drop_range: Range
     rate_range: Range
     field_total_l: float
+    cost: float
     harvests_since_limed: int | None
     next_due_season: int | None
     last_limed_season: int | None = None
