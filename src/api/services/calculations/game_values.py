@@ -85,6 +85,11 @@ PH_BONUS_THRESHOLDS: dict[SoilTypes, tuple[tuple[float, int], ...]] = {
     SoilTypes.LOAMY_SAND: ((6.000, 15), (5.750, 10), (5.500, 5)),
 }
 
+# The pH bonus percent at each soil type's ideal pH.
+FULL_PH_BONUS_PERCENT = SoilTypeValues(
+    **{soil.value: thresholds[0][1] for soil, thresholds in PH_BONUS_THRESHOLDS.items()}
+)
+
 # Fertiliser state percentage increases to yield.
 FERTILIZER_EFFECT_PERCENT: dict[FertilizerStates, float] = {
     FertilizerStates.ZER0_PERCENT: 0,

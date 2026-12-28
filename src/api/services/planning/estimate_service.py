@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api.constants import FertilizerTypes, FlagKind
+from src.api.constants import FlagKind
 from src.api.core.db.models import Crop, Farmland
 from src.api.core.schema.farmlands.metrics import (
     FertilizerUsageModel,
@@ -14,6 +14,10 @@ from src.api.core.schema.farmlands.metrics import (
     PotentialYieldModel,
     SeedUsageModel,
     TargetNitrogenModel,
+)
+from src.api.services.calculations.fertilizer import (
+    calculate_fertilizer_cost,
+    calculate_fertilizer_usage,
 )
 from src.api.services.calculations.nitrogen import NitrogenCalculator
 from src.api.services.calculations.seeds import SeedCalculator
@@ -61,10 +65,11 @@ class EstimateService:
             outstanding = self.flags.get_outstanding(farmland.active_season)
 
         seed_plan = SeedCalculator(crop, farmland).build_plan()
-        estimated_yield = YieldCalculator.calculate_yield(
-            farmland, crop, outstanding, seed_plan.yield_factor_by_soil
+        yield_calculator = YieldCalculator(crop, farmland)
+        estimated_yield = yield_calculator.calculate_yield(
+            outstanding, seed_plan.yield_factor_by_soil
         )
-        harvest_value = YieldCalculator.estimate_harvest_value(farmland, estimated_yield, crop)
+        harvest_value = yield_calculator.estimate_harvest_value(estimated_yield)
 
         is_precision_farming = farmland.is_precision_farming
         if is_precision_farming:
@@ -72,10 +77,8 @@ class EstimateService:
             fertilizer_usage = top_up.liters if top_up else 0.0
             fertilizer_costs = top_up.cost if top_up else 0.0
         else:
-            fertilizer_usage = YieldCalculator.calculate_fertilizer_usage(farmland)
-            fertilizer_costs = YieldCalculator.calculate_fertilizer_cost(
-                fertilizer_usage, FertilizerTypes.SOLID
-            )
+            fertilizer_usage = calculate_fertilizer_usage(farmland.field_size_ha)
+            fertilizer_costs = calculate_fertilizer_cost(fertilizer_usage)
 
         harvest_income = YieldCalculator.estimate_harvest_income(
             harvest_value, seed_plan.cost, fertilizer_costs
@@ -85,7 +88,7 @@ class EstimateService:
         target_ph = None
         if is_precision_farming:
             target_nitrogen = self._build_target_nitrogen(farmland, crop)
-            target_ph = YieldCalculator.target_ph(farmland.field_soil_types)
+            target_ph = yield_calculator.target_ph
 
         return MetricsResponseModel(
             estimated_yield=PotentialYieldModel(

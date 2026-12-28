@@ -31,7 +31,7 @@ from src.api.services.calculations.nitrogen import (
     NitrogenTarget,
     PlannedLayer,
 )
-from src.api.services.calculations.yields import WeightedSum, YieldCalculator
+from src.api.services.calculations.yields import YieldCalculator
 
 __all__ = [
     "CHOPPED_STRAW_CREDIT_KG_HA",
@@ -57,6 +57,5 @@ __all__ = [
     "NitrogenPlanResult",
     "NitrogenTarget",
     "PlannedLayer",
-    "WeightedSum",
     "YieldCalculator",
 ]
