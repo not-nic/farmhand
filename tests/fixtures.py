@@ -563,8 +563,8 @@ async def organic_farmland(precision_farming_farmland, db) -> Farmland:
 @pytest.fixture
 async def active_season(farms, base_game_farmlands, db) -> Season:
     """
-    Fixture for an active season (number 1) on the base game farm, with cards
-    for its owned farmlands (numbers 1 and 2; number 3 is unowned and has no card).
+    Fixture for an active season (number 1) on the base game farm, with farmland seasons
+    for its owned farmlands (numbers 1 and 2; number 3 is unowned and has no farmland season).
     :param farms: farms fixture.
     :param base_game_farmlands: base game farmlands fixture.
     :param db: database session fixture.
@@ -581,7 +581,7 @@ async def active_season(farms, base_game_farmlands, db) -> Season:
     )
 
     owned_ids = [farmland.id for farmland in base_game_farmlands if farmland.owned]
-    await season_farmland_repository.create_season_cards(season.id, owned_ids)
+    await season_farmland_repository.create_for_farmlands(season.id, owned_ids)
     await season_farmland_repository.save()
 
     return season
@@ -608,7 +608,7 @@ async def precision_farming_season(farms, precision_farming_farmlands, db) -> Se
     )
 
     owned_ids = [farmland.id for farmland in precision_farming_farmlands if farmland.owned]
-    await season_farmland_repository.create_season_cards(season.id, owned_ids)
+    await season_farmland_repository.create_for_farmlands(season.id, owned_ids)
     await season_farmland_repository.save()
 
     return season
@@ -651,7 +651,7 @@ async def planned_seasons(
         season = await season_repository.create(
             farm_id=farms[1].id, number=number, status=SeasonStatus.PLANNED
         )
-        await season_farmland_repository.create_season_cards(season.id, owned_ids)
+        await season_farmland_repository.create_for_farmlands(season.id, owned_ids)
         seasons.append(season)
     await season_farmland_repository.save()
 
@@ -659,12 +659,12 @@ async def planned_seasons(
 
 
 @pytest.fixture
-async def season_cards(active_season, db) -> list[SeasonFarmland]:
+async def farmland_seasons(active_season, db) -> list[SeasonFarmland]:
     """
-    Fixture for the season farmland 'cards' on the active season's board.
+    Fixture for the farmland seasons on the active season's board.
     :param active_season: active season fixture.
     :param db: database session fixture.
-    :return: a list of cards.
+    :return: a list of farmland seasons.
     """
     return await SeasonFarmlandRepository(db).get_all_for_season(active_season.id)
 
@@ -809,7 +809,7 @@ async def cropped_seasons(
     for number, crop in ((1, wheat), (2, wheat), (3, canola), (4, wheat)):
         season = await season_repository.create(farm_id=farms[1].id, number=number)
         season_farmland = (
-            await season_farmland_repository.create_season_cards(
+            await season_farmland_repository.create_for_farmlands(
                 season.id, [precision_farming_farmland.id]
             )
         )[0]
@@ -853,7 +853,9 @@ async def limed_season_farmlands(farms, base_game_farmland, wheat, db) -> list[S
     ):
         season = await season_repository.create(farm_id=farms[0].id, number=number)
         season_farmland = (
-            await season_farmland_repository.create_season_cards(season.id, [base_game_farmland.id])
+            await season_farmland_repository.create_for_farmlands(
+                season.id, [base_game_farmland.id]
+            )
         )[0]
         await season_farmland_repository.update(season_farmland, crop_id=crop_id, fallow=fallow)
         season_farmlands.append(season_farmland)

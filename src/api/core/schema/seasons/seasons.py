@@ -48,9 +48,9 @@ class SeasonStartRequest(BaseModel):
     harvest_remaining: bool = False
 
 
-class SeasonFarmlandCardResponse(BaseModel):
+class SeasonFarmlandResponse(BaseModel):
     """
-    Response model for a single season farmland 'card' on a season's board.
+    Response model for a single farmland season on a season's board.
     """
 
     id: UUID
@@ -68,10 +68,10 @@ class SeasonFarmlandCardResponse(BaseModel):
 
 class SeasonBoardResponse(SeasonResponse):
     """
-    Response model for a season and its board, i.e. every card for the season.
+    Response model for a season and its board, i.e. every farmland season for the season.
     """
 
-    cards: list[SeasonFarmlandCardResponse]
+    cards: list[SeasonFarmlandResponse]
 
 
 class PhValues(SoilTypeValues):
@@ -87,7 +87,7 @@ class PhValues(SoilTypeValues):
 
 class SeasonFarmlandUpdate(BaseModel):
     """
-    Request model for a partial update to a season card. Crops are fruit
+    Request model for a partial update to a farmland season. Crops are fruit
     types within the farm, and null clears one.
     """
 
@@ -113,7 +113,7 @@ class SeasonFarmlandUpdate(BaseModel):
 
 class FarmlandHistoryEntry(BaseModel):
     """
-    One entry of a farmland's crop history: a season's card for that farmland.
+    One entry of a farmland's crop history: a season of that farmland.
     """
 
     season_number: int
@@ -135,7 +135,7 @@ class CropHistorySeason(BaseModel):
 
 class CropHistoryEntry(BaseModel):
     """
-    One entry of a farm's crop history: a season farmland card that has a
+    One entry of a farm's crop history: a farmland season that has a
     crop assigned, used for crop rotation charts and grids.
     """
 
@@ -170,7 +170,7 @@ class CropSplitEntry(BaseModel):
 
 class SeasonEstimatesTotals(BaseModel):
     """
-    Totals of the per-card MetricService estimates across every card in a
+    Totals of the per-farmland-season MetricService estimates across every farmland season in a
     season that has a crop assigned.
     """
 

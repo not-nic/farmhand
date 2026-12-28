@@ -83,7 +83,7 @@ class TestFarmlandRoutes:
     @pytest.fixture
     async def planned_season(self, farm, active_season, db):
         """
-        Planned season (number 2) fixture, created with no cards.
+        Planned season (number 2) fixture, created with no farmland seasons.
         :param farm: farm fixture.
         :param active_season: active season fixture.
         :param db: database session fixture.
@@ -264,14 +264,14 @@ class TestFarmlandRoutes:
 
         assert result.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
 
-    async def test_patch_type_removes_and_re_adds_cards(
+    async def test_patch_type_removes_and_re_adds_farmland_seasons(
         self, client, farm, base_game_farmland, active_season, season_farmland_repository
     ):
         """
-        Test that a farmland's unstarted card is removed when it's marked as a meadow, and re-added when it's a field.
+        Test that a farmland's unstarted farmland season is removed when it's marked as a meadow, and re-added when it's a field.
         :param client: (TestClient) FastAPI test client.
         :param farm: (Farm) base game farm fixture.
-        :param base_game_farmland: (Farmland) an owned field with a card in the active season.
+        :param base_game_farmland: (Farmland) an owned field with a farmland season in the active season.
         :param active_season: (Season) active season fixture.
         :param season_farmland_repository: (SeasonFarmlandRepository) season farmland repository.
         """
@@ -289,11 +289,11 @@ class TestFarmlandRoutes:
         assert removed is None
         assert re_added is not None
 
-    async def test_patch_type_on_a_member_farmland_creates_no_card(
+    async def test_patch_type_on_a_member_farmland_creates_no_farmland_season(
         self, client, farm, base_game_farmlands, active_season, season_farmland_repository
     ):
         """
-        Test that no card is created when a combined field's member is marked as a field.
+        Test that no farmland season is created when a combined field's member is marked as a field.
         :param client: (TestClient) FastAPI test client.
         :param farm: (Farm) base game farm fixture.
         :param base_game_farmlands: (list[Farmland]) farmlands 1 and 2 owned, 3 unowned.
@@ -306,10 +306,10 @@ class TestFarmlandRoutes:
 
         client.patch(self.farmland_url(farm.id, member.number), json={"type": "field"})
 
-        card = await season_farmland_repository.get_by_season_and_farmland(
+        farmland_season = await season_farmland_repository.get_by_season_and_farmland(
             active_season.id, member.id
         )
-        assert card is None
+        assert farmland_season is None
 
     async def test_purchase_unowned_farmland(
         self,
@@ -321,7 +321,7 @@ class TestFarmlandRoutes:
         season_farmland_repository,
     ):
         """
-        Test that a farmland is owned with cards in the active and planned seasons when it's purchased.
+        Test that a farmland is owned with farmland seasons in the active and planned seasons when it's purchased.
         :param client: (TestClient) FastAPI test client.
         :param farm: (Farm) base game farm fixture.
         :param base_game_farmlands: (list[Farmland]) farmlands 1 and 2 owned, 3 unowned.
@@ -341,11 +341,11 @@ class TestFarmlandRoutes:
                 season.id, unowned.id
             )
 
-    async def test_purchase_a_marked_farmland_creates_no_card(
+    async def test_purchase_a_marked_farmland_creates_no_farmland_season(
         self, client, farm, base_game_farmlands, active_season, season_farmland_repository
     ):
         """
-        Test that no card is created when a farmland marked as a yard is purchased.
+        Test that no farmland season is created when a farmland marked as a yard is purchased.
         :param client: (TestClient) FastAPI test client.
         :param farm: (Farm) base game farm fixture.
         :param base_game_farmlands: (list[Farmland]) farmlands 1 and 2 owned, 3 unowned.
@@ -358,16 +358,16 @@ class TestFarmlandRoutes:
 
         client.post(f"{url}/purchase")
 
-        card = await season_farmland_repository.get_by_season_and_farmland(
+        farmland_season = await season_farmland_repository.get_by_season_and_farmland(
             active_season.id, unowned.id
         )
-        assert card is None
+        assert farmland_season is None
 
-    async def test_purchase_farmland_does_not_duplicate_an_existing_card(
+    async def test_purchase_farmland_does_not_duplicate_an_existing_farmland_season(
         self, client, farm, base_game_farmlands, active_season, season_farmland_repository
     ):
         """
-        Test that an existing card is kept when a farmland that already has one is purchased.
+        Test that an existing farmland season is kept when a farmland that already has one is purchased.
         :param client: (TestClient) FastAPI test client.
         :param farm: (Farm) base game farm fixture.
         :param base_game_farmlands: (list[Farmland]) farmlands 1 and 2 owned, 3 unowned.
@@ -375,7 +375,7 @@ class TestFarmlandRoutes:
         :param season_farmland_repository: (SeasonFarmlandRepository) season farmland repository.
         """
         *_, unowned = base_game_farmlands
-        existing_card_id = (
+        existing_farmland_season_id = (
             await season_farmland_repository.create(
                 season_id=active_season.id, farmland_id=unowned.id, notes="kept from before"
             )
@@ -383,10 +383,10 @@ class TestFarmlandRoutes:
 
         client.post(self.farmland_url(farm.id, unowned.number, "purchase"))
 
-        card = await season_farmland_repository.get_by_season_and_farmland(
+        farmland_season = await season_farmland_repository.get_by_season_and_farmland(
             active_season.id, unowned.id
         )
-        assert card.id == existing_card_id
+        assert farmland_season.id == existing_farmland_season_id
 
     async def test_sell_owned_farmland(
         self,
@@ -398,10 +398,10 @@ class TestFarmlandRoutes:
         season_farmland_repository,
     ):
         """
-        Test that a sold farmland is unowned, its unstarted card is deleted and its started card is kept.
+        Test that a sold farmland is unowned, its unstarted farmland season is deleted and its started farmland season is kept.
         :param client: (TestClient) FastAPI test client.
         :param farm: (Farm) base game farm fixture.
-        :param base_game_farmland: (Farmland) an owned field with a card in the active season.
+        :param base_game_farmland: (Farmland) an owned field with a farmland season in the active season.
         :param active_season: (Season) active season fixture.
         :param planned_season: (Season) planned season fixture.
         :param season_farmland_repository: (SeasonFarmlandRepository) season farmland repository.
@@ -410,10 +410,10 @@ class TestFarmlandRoutes:
         await season_farmland_repository.create(
             season_id=planned_season.id, farmland_id=base_game_farmland.id
         )
-        active_card = await season_farmland_repository.get_by_season_and_farmland(
+        active_farmland_season = await season_farmland_repository.get_by_season_and_farmland(
             active_season.id, base_game_farmland.id
         )
-        await season_farmland_repository.update(active_card, notes="Sown already.")
+        await season_farmland_repository.update(active_farmland_season, notes="Sown already.")
 
         result = client.post(f"{url}/sell")
 
@@ -467,7 +467,7 @@ class TestFarmlandRoutes:
         self, client, farm, base_game_farmland, active_season, farm_crops
     ):
         """
-        Test that a farmland's history returns its cards' crop and cover crop.
+        Test that a farmland's history returns its farmland seasons' crop and cover crop.
         :param client: (TestClient) FastAPI test client.
         :param farm: (Farm) base game farm fixture.
         :param base_game_farmland: (Farmland) base game farmland fixture.
@@ -487,11 +487,11 @@ class TestFarmlandRoutes:
             (entry["crop"], entry["cover_crop"], entry["fallow"]) for entry in result.json()
         ] == [("WHEAT", "OILSEEDRADISH", False)]
 
-    def test_get_farmland_history_for_a_farmland_with_no_cards(
+    def test_get_farmland_history_for_a_farmland_with_no_farmland_seasons(
         self, client, farm, base_game_farmlands
     ):
         """
-        Test that an empty history is returned when a farmland has no cards.
+        Test that an empty history is returned when a farmland has no farmland seasons.
         :param client: (TestClient) FastAPI test client.
         :param farm: (Farm) base game farm fixture.
         :param base_game_farmlands: (list[Farmland]) farmlands 1 and 2 owned, 3 unowned.
@@ -513,7 +513,7 @@ class TestFarmlandRoutes:
         general_board,
     ):
         """
-        Test that combining links the member, moves its tasks, and deletes its active and planned cards.
+        Test that combining links the member, moves its tasks, and deletes its active and planned farmland seasons.
         :param client: (TestClient) FastAPI test client.
         :param db: (Session) database session fixture.
         :param farm: (Farm) base game farm fixture.
@@ -547,11 +547,11 @@ class TestFarmlandRoutes:
                 season.id, member.id
             )
 
-    async def test_combine_farmlands_keeps_completed_cards(
+    async def test_combine_farmlands_keeps_completed_farmland_seasons(
         self, client, farm, base_game_farmlands, season_farmland_repository, db
     ):
         """
-        Test that a member's completed-season card is kept as history when it's combined.
+        Test that a member's completed-farmland season is kept as history when it's combined.
         :param client: (TestClient) FastAPI test client.
         :param farm: (Farm) base game farm fixture.
         :param base_game_farmlands: (list[Farmland]) farmlands 1 and 2 owned, 3 unowned.
@@ -640,7 +640,7 @@ class TestFarmlandRoutes:
 
         assert result.status_code == status.HTTP_404_NOT_FOUND
 
-    async def test_uncombine_a_member_creates_fresh_cards(
+    async def test_uncombine_a_member_creates_fresh_farmland_seasons(
         self,
         client,
         farm,
@@ -650,7 +650,7 @@ class TestFarmlandRoutes:
         season_farmland_repository,
     ):
         """
-        Test that a released member gets cards in the active and planned seasons.
+        Test that a released member gets farmland seasons in the active and planned seasons.
         :param client: (TestClient) FastAPI test client.
         :param farm: (Farm) base game farm fixture.
         :param base_game_farmlands: (list[Farmland]) farmlands 1 and 2 owned, 3 unowned.

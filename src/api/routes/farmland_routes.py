@@ -140,7 +140,7 @@ async def get_farmland_history(
     farmland: CurrentFarmland,
 ) -> list[FarmlandHistoryEntry]:
     """
-    Get a farmland's crop history: its cards across every season, newest first.
+    Get a farmland's crop history: each of its seasons, newest first.
     :param db: Database session dependency
     :param farmland: the farmland to get history for
     :return: a list of history entries.

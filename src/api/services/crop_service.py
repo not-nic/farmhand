@@ -105,7 +105,7 @@ class CropService:
         """
         Delete a custom crop.
         :param crop: The crop to delete.
-        :raises: ValueError if the crop isn't custom, or a season card uses it.
+        :raises: ValueError if the crop isn't custom, or a farmland season uses it.
         """
         if crop.origin != CropOrigin.CUSTOM:
             raise ValueError(f"Crop '{crop.fruit_type}' is not a custom crop and can't be deleted.")

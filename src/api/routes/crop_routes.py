@@ -117,7 +117,7 @@ async def delete_crop(
     :param db: Database session dependency.
     :param current_farm: The farm the crop belongs to.
     :param crop: The crop to delete.
-    :raises: HTTPException 409 if the crop isn't custom, or a season card uses it.
+    :raises: HTTPException 409 if the crop isn't custom, or a farmland season uses it.
     """
     try:
         await CropService(db).delete_crop(crop)

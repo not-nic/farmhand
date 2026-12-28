@@ -1,13 +1,13 @@
 """
-API Routes for a farm's seasons and their cards.
+API Routes for a farm's seasons and their farmlands.
 
 Routes:
 - GET /farms/{id}/seasons: Get all seasons for a farm, ordered by number.
 - POST /farms/{id}/seasons: Create the planned 'next year' season.
 - GET /farms/{id}/seasons/{number}: Get a season and its board.
 - POST /farms/{id}/seasons/{number}/start: Start a planned season.
-- GET /farms/{id}/seasons/{number}/farmlands/{farmland_number}: Get a single card.
-- PUT /farms/{id}/seasons/{number}/farmlands/{farmland_number}: Update (or create) a card.
+- GET /farms/{id}/seasons/{number}/farmlands/{farmland_number}: Get a single farmland season.
+- PUT /farms/{id}/seasons/{number}/farmlands/{farmland_number}: Update (or create) a farmland season.
 - GET /farms/{id}/seasons/{number}/metrics: Get a season's metrics.
 
 Dependencies:
@@ -23,7 +23,7 @@ from fastapi import APIRouter, HTTPException, Path, status
 from src.api.core.dependencies import CurrentFarm, CurrentSeason, SessionDep
 from src.api.core.schema.seasons import (
     SeasonBoardResponse,
-    SeasonFarmlandCardResponse,
+    SeasonFarmlandResponse,
     SeasonFarmlandUpdate,
     SeasonMetricsResponse,
     SeasonResponse,
@@ -53,7 +53,7 @@ async def get_seasons(db: SessionDep, current_farm: CurrentFarm) -> SeasonsRespo
 @router.post("", response_model=SeasonResponse, status_code=status.HTTP_201_CREATED)
 async def create_planned_season(db: SessionDep, current_farm: CurrentFarm) -> SeasonResponse:
     """
-    Create the planned 'next year' season for a farm, with cards for every
+    Create the planned 'next year' season for a farm, with farmland seasons for every
     currently owned farmland.
     :param db: database session dependency
     :param current_farm: the farm to create the planned season for
@@ -79,15 +79,17 @@ async def get_season_board(
     season: CurrentSeason,
 ) -> SeasonBoardResponse:
     """
-    Get a season and its board, i.e. every card.
+    Get a season and its board, i.e. every farmland season.
     :param number: the number of the season to get
     :param db: database session dependency
     :param season: the season to get the board for
-    :return: (SeasonBoardResponse) the season and its cards.
+    :return: (SeasonBoardResponse) the season and its farmland seasons.
     """
     season_service = SeasonService(db)
-    cards = await season_service.get_board(season)
-    return SeasonBoardResponse(**SeasonResponse.model_validate(season).model_dump(), cards=cards)
+    farmland_seasons = await season_service.get_board(season)
+    return SeasonBoardResponse(
+        **SeasonResponse.model_validate(season).model_dump(), cards=farmland_seasons
+    )
 
 
 @router.post("/{number}/start", status_code=status.HTTP_204_NO_CONTENT)
@@ -100,12 +102,12 @@ async def start_season(
 ) -> None:
     """
     Start a planned season: completes the current active season (if any) and
-    activates this one, creating cards for any owned farmland without one.
+    activates this one, creating farmland seasons for any owned farmland without one.
     :param number: the number of the season to start
     :param db: database session dependency
     :param current_farm: the farm the season belongs to
     :param season: the (planned) season to start
-    :param start_request: optional request, to mark the active season's unfinished cards harvested
+    :param start_request: optional request, to mark the active season's unfinished farmland seasons harvested
     :raises: HTTPException 409 if the season isn't planned.
     """
     try:
@@ -119,58 +121,58 @@ async def start_season(
 
 @router.get(
     "/{number}/farmlands/{farmland_number}",
-    response_model=SeasonFarmlandCardResponse,
+    response_model=SeasonFarmlandResponse,
     status_code=status.HTTP_200_OK,
 )
-async def get_season_farmland_card(
+async def get_season_farmland(
     number: Annotated[int, Path(title="The number of the season")],
     db: SessionDep,
     season: CurrentSeason,
     farmland_number: int,
-) -> SeasonFarmlandCardResponse:
+) -> SeasonFarmlandResponse:
     """
-    Get a single card on a season's board by its farmland number.
+    Get a single farmland season on a season's board by its farmland number.
     :param number: the number of the season
     :param db: database session dependency
-    :param season: the season the card belongs to
+    :param season: the season the farmland season belongs to
     :param farmland_number: the number of the farmland
-    :return: (SeasonFarmlandCardResponse) the card.
-    :raises: HTTPException 404 if the farmland or its card doesn't exist.
+    :return: (SeasonFarmlandResponse) the farmland season.
+    :raises: HTTPException 404 if the farmland or its farmland season doesn't exist.
     """
     try:
         season_service = SeasonService(db)
-        return await season_service.get_card(season, farmland_number)
+        return await season_service.get_farmland_season(season, farmland_number)
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
 
 
 @router.put(
     "/{number}/farmlands/{farmland_number}",
-    response_model=SeasonFarmlandCardResponse,
+    response_model=SeasonFarmlandResponse,
     status_code=status.HTTP_200_OK,
 )
-async def update_season_farmland_card(
+async def update_season_farmland(
     number: Annotated[int, Path(title="The number of the season")],
     db: SessionDep,
     season: CurrentSeason,
     farmland_number: int,
-    card_update: SeasonFarmlandUpdate,
-) -> SeasonFarmlandCardResponse:
+    update: SeasonFarmlandUpdate,
+) -> SeasonFarmlandResponse:
     """
-    Update a season's card for a farmland, creating it first if the farmland
+    Update a farmland's season, creating it first if the farmland
     is owned but doesn't have one yet.
     :param number: the number of the season
     :param db: database session dependency
-    :param season: the season the card belongs to
+    :param season: the season the farmland season belongs to
     :param farmland_number: the number of the farmland
-    :param card_update: the update request model
-    :return: (SeasonFarmlandCardResponse) the updated card.
+    :param update: the update request model
+    :return: (SeasonFarmlandResponse) the updated farmland season.
     :raises: HTTPException 404 if the farmland or crop type doesn't exist, 409 if
     the season is completed or the farmland isn't owned.
     """
     try:
         season_service = SeasonService(db)
-        return await season_service.update_card(season, farmland_number, card_update)
+        return await season_service.update_farmland_season(season, farmland_number, update)
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     except ValueError as exc:

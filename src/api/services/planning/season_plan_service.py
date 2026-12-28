@@ -230,7 +230,7 @@ class SeasonPlanService:
         return SeasonPlanRow(
             farmland_number=season.farmland.number,
             farmland_name=season.farmland.name,
-            size_ha=season.farmland.field_size_ha,
+            size_ha=season.area_ha,
             organic=season.farmland.organic,
             crop=season.crop_type,
             crop_status=season.crop_status,

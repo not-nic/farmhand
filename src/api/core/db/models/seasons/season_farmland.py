@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 class SeasonFarmland(SqlAlchemyBase):
     """
-    Database Model for a SeasonFarmland, a 'card' on a season's board: one
+    Database Model for a SeasonFarmland, a farmland's season: one
     per farmland per season, holding its crop plan and work progress.
     """
 
@@ -84,9 +84,9 @@ class SeasonFarmland(SqlAlchemyBase):
     @property
     def empty(self) -> bool:
         """
-        Check whether the card has no recorded progress, so it's safe to delete.
+        Check whether the farmland season has no recorded progress, so it's safe to delete.
 
-        :return: (bool) whether the card is empty
+        :return: (bool) whether the farmland season is empty
         """
         return not any(
             (
@@ -105,16 +105,16 @@ class SeasonFarmland(SqlAlchemyBase):
     @property
     def finished(self) -> bool:
         """
-        Check whether the card's crop is done with: harvested, fallow or no crop.
+        Check whether the farmland season's crop is done with: harvested, fallow or no crop.
 
-        :return: (bool) whether the card is finished.
+        :return: (bool) whether the farmland season is finished.
         """
         return self.crop_status == CropStatus.HARVESTED or self.fallow or self.crop_id is None
 
     @property
     def has_root_crop(self) -> bool:
         """
-        Check whether the card's crop is a root crop.
+        Check whether the farmland season's crop is a root crop.
 
         :return: (bool) whether the crop is set and is a root crop.
         """
@@ -148,6 +148,14 @@ class SeasonFarmland(SqlAlchemyBase):
         :return: (bool) whether the season is cropped.
         """
         return self.crop is not None and not self.fallow
+
+    @property
+    def area_ha(self) -> float:
+        """
+        Get the area farmed this season, including the farmland's combined members.
+        :return: (float) the area in hectares.
+        """
+        return self.farmland.field_size_ha
 
     @property
     def crop_type(self) -> str | None:

@@ -93,7 +93,9 @@ class FarmService:
         )
         owned_farmland_ids = [farmland.id for farmland in farmlands if farmland.owned]
         if owned_farmland_ids:
-            await self.season_farmland_repository.create_season_cards(season.id, owned_farmland_ids)
+            await self.season_farmland_repository.create_for_farmlands(
+                season.id, owned_farmland_ids
+            )
 
         await self.farm_repository.save()
         return farm

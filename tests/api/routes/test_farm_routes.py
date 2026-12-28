@@ -200,16 +200,18 @@ class TestFarmRoutes:
             # a base game farm creates a base_game_state subrow for every farmland.
             assert farmland.base_game_state is not None
 
-        # Season 1 is created active, with cards only for starting/owned farmlands.
+        # Season 1 is created active, with farmland seasons only for starting/owned farmlands.
         season = await season_repository.get_by_number(expected_farm.id, 1)
         assert season.status == SeasonStatus.ACTIVE
         assert season.started_at is not None
 
-        cards = await season_farmland_repository.get_all_for_season(season.id)
+        farmland_seasons = await season_farmland_repository.get_all_for_season(season.id)
         expected_owned_numbers = {
             farmland["number"] for farmland in mock_response["farmlands"] if farmland["default"]
         }
-        assert {card.farmland.number for card in cards} == expected_owned_numbers
+        assert {
+            farmland_season.farmland.number for farmland_season in farmland_seasons
+        } == expected_owned_numbers
 
     async def test_create_farm_copies_the_maps_crops_converting_units(
         self, client, session, mock_map_response, farm_repository, crop_repository
@@ -468,8 +470,8 @@ class TestFarmRoutes:
     ):
         """
         Test a farm's crop history across two seasons: entries are ordered by
-        season then farmland number, a fallow card (season 2, farmland 2) is
-        included, and an empty card (season 1, farmland 2) is excluded.
+        season then farmland number, a fallow farmland season (season 2, farmland 2) is
+        included, and an empty farmland season (season 1, farmland 2) is excluded.
         """
         farm_id = farms[0].id
 
@@ -528,7 +530,7 @@ class TestFarmRoutes:
         self, client, session, farms, active_season, farm_crops
     ):
         """
-        Test that a card's cover crop never appears as a crop history entry,
+        Test that a farmland season's cover crop never appears as a crop history entry,
         only its main crop (if any).
         """
         farm_id = farms[0].id
@@ -553,7 +555,7 @@ class TestFarmRoutes:
         farmland_repository,
     ):
         """
-        Test that a crop history entry for a combined main farmland's card
+        Test that a crop history entry for a combined main farmland's season
         uses the combined field size (15.0ha + 20.0ha = 35.0ha), not just its own.
         """
         farm_id = farms[0].id

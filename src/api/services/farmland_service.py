@@ -78,7 +78,7 @@ class FarmlandService:
     async def update_farmland(self, farmland: Farmland, farmland_update: FarmlandUpdate) -> None:
         """
         Update a farmland and its associated work-state with FarmlandUpdate data,
-        adding or removing its season cards when an owned farmland's type changes.
+        adding or removing its farmland seasons when an owned farmland's type changes.
         :param farmland: The farmland to update
         :param farmland_update: the farmland update request
         """
@@ -95,9 +95,9 @@ class FarmlandService:
 
         if all((farmland.type != previous_type, farmland.owned, not farmland.is_combined_member)):
             if farmland.is_field:
-                await self.season_service.add_farmland_cards(farmland)
+                await self.season_service.add_farmland(farmland)
             else:
-                await self.season_service.remove_unstarted_cards(farmland)
+                await self.season_service.remove_unstarted_farmland(farmland)
 
         await self.farmland_repository.save()
 
@@ -112,12 +112,12 @@ class FarmlandService:
             raise ValueError(f"Farmland {farmland.number} is already owned.")
 
         farmland.owned = True
-        await self.season_service.add_farmland_cards(farmland)
+        await self.season_service.add_farmland(farmland)
         await self.farmland_repository.save()
 
     async def sell_farmland(self, farmland: Farmland) -> None:
         """
-        Sell a farmland and remove its unstarted cards from the active and planned seasons.
+        Sell a farmland and remove it from the active and planned seasons if unstarted.
         :param farmland: The farmland to sell.
         :raises: ValueError if the farmland is not owned, or is combined with other farmlands.
         """
@@ -134,7 +134,7 @@ class FarmlandService:
             )
 
         farmland.owned = False
-        await self.season_service.remove_unstarted_cards(farmland)
+        await self.season_service.remove_unstarted_farmland(farmland)
         await self.farmland_repository.save()
 
     async def combine_farmlands(
@@ -161,7 +161,7 @@ class FarmlandService:
         await self.task_repository.move_to_farmland(
             [member.id for member in members], main_farmland.id
         )
-        await self.season_service.remove_farmland_cards(members)
+        await self.season_service.remove_farmlands(members)
         await self.farmland_repository.save()
 
         return main_farmland
@@ -170,7 +170,7 @@ class FarmlandService:
         self, main_farmland: Farmland, farmland_numbers: list[int] | None
     ) -> Farmland:
         """
-        Uncombine farmlands from a main farmland: fresh empty cards are
+        Uncombine farmlands from a main farmland: fresh empty farmland seasons are
         created for the freed farmlands in the active and planned seasons.
         Tasks stay on the main farmland.
 
@@ -188,7 +188,7 @@ class FarmlandService:
         self.farmland_repository.uncombine(main_farmland, members_to_release)
 
         for member in members_to_release:
-            await self.season_service.add_farmland_cards(member)
+            await self.season_service.add_farmland(member)
 
         await self.farmland_repository.save()
 
@@ -196,23 +196,23 @@ class FarmlandService:
 
     async def get_history(self, farmland: Farmland) -> list[FarmlandHistoryEntry]:
         """
-        Get farmland's crop history: its cards across every season, newest first.
+        Get farmland's crop history: each of its seasons, newest first.
         :param farmland: The farmland to get history for.
         :return: A list of history entries.
         """
-        cards = await self.season_farmland_repository.get_all_for_farmland(farmland.id)
-        cards = sorted(cards, key=lambda card: card.season.number, reverse=True)
+        seasons = await self.season_farmland_repository.get_all_for_farmland(farmland.id)
+        seasons = sorted(seasons, key=lambda season: season.number, reverse=True)
 
         return [
             FarmlandHistoryEntry(
-                season_number=card.season.number,
-                season_status=card.season.status,
-                crop=card.crop.fruit_type if card.crop else None,
-                cover_crop=card.cover_crop.fruit_type if card.cover_crop else None,
-                fallow=card.fallow,
-                harvested_at=card.harvested_at,
+                season_number=season.number,
+                season_status=season.season.status,
+                crop=season.crop_type,
+                cover_crop=season.cover_crop_type,
+                fallow=season.fallow,
+                harvested_at=season.harvested_at,
             )
-            for card in cards
+            for season in seasons
         ]
 
     async def _resolve_combine_members(

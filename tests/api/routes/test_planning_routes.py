@@ -132,7 +132,7 @@ class TestPlanningRoutes:
         assert plow_flag["state"] == "required"
 
     @pytest.mark.parametrize(
-        "previous_card, expected_can_record",
+        "previous_farmland_season, expected_can_record",
         [
             ({"crop": "WHEAT"}, False),
             ({"crop": "WHEAT", "crop_status": "harvested"}, True),
@@ -140,7 +140,7 @@ class TestPlanningRoutes:
             ({}, True),
         ],
     )
-    def test_planned_season_row_can_record_once_the_previous_card_is_finished(
+    def test_planned_season_row_can_record_once_the_previous_farmland_season_is_finished(
         self,
         client,
         session,
@@ -148,11 +148,11 @@ class TestPlanningRoutes:
         active_season,
         base_game_farmlands,
         farm_crops,
-        previous_card,
+        previous_farmland_season,
         expected_can_record,
     ) -> None:
         """
-        Test that a planned season's row can record only when the previous season's card is finished.
+        Test that a planned season's row can record only when the previous season's farmland season is finished.
 
         :param client: (TestClient) FastAPI test client.
         :param session: (str) the user's session token.
@@ -160,11 +160,12 @@ class TestPlanningRoutes:
         :param active_season: (Season) active season fixture.
         :param base_game_farmlands: (list[Farmland]) base game farmlands fixture.
         :param farm_crops: (list[Crop]) the farm's crops.
-        :param previous_card: (dict) the update applied to the active season's card.
+        :param previous_farmland_season: (dict) the update applied to the active season's farmland season.
         :param expected_can_record: (bool) whether the planned season's row can record.
         """
         client.put(
-            self.season_farmland_url(farms[0].id, active_season.number, 1), json=previous_card
+            self.season_farmland_url(farms[0].id, active_season.number, 1),
+            json=previous_farmland_season,
         )
         created = client.post(f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons")
 
@@ -394,11 +395,11 @@ class TestPlanningRoutes:
         assert farmland_plan["lime"]["cost"] > 0
         assert lime_flag["state"] == "required"
 
-    def test_lime_plan_starts_from_the_cards_ph(
+    def test_lime_plan_starts_from_the_farmland_seasons_ph(
         self, client, session, farms, precision_farming_season, precision_farming_wheat
     ) -> None:
         """
-        Test that the lime plan uses the actual pH when it's saved on the farmland's card.
+        Test that the lime plan uses the actual pH when it's saved on the farmland's season.
 
         :param client: (TestClient) FastAPI test client.
         :param session: (str) the user's session token.
