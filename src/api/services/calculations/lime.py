@@ -2,6 +2,7 @@
 Python module containing a Lime Calculator to compute when a farmland should be 'limed'.
 """
 
+import math
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
@@ -59,6 +60,7 @@ class LimePlanResult:
     cost: float
     ideal_ph_range: RateRange
     harvests_since_limed: int | None
+    ph_drop_per_zone: dict[SoilTypes, float]
 
 
 class LimeCalculator:
@@ -133,6 +135,7 @@ class LimeCalculator:
             cost=field_total_liters * LIME_PRICE_PER_LITER,
             ideal_ph_range=self.zones.range_of(SoilZones.soil_rate(IDEAL_PH)),
             harvests_since_limed=harvests_since_limed,
+            ph_drop_per_zone=drop_per_zone,
         )
 
     def _ph_drop_per_zone(self, harvests_since_limed: int | None) -> dict[SoilTypes, float]:
@@ -183,15 +186,64 @@ class LimeCalculator:
             for season_farmland in earlier_seasons
             if any(event.kind == FieldEventKind.LIMED for event in season_farmland.events)
         ]
-        if not limed_numbers:
+        limed_season_number = max(limed_numbers, default=None)
+        ph_season_farmland = max(
+            (
+                season_farmland
+                for season_farmland in season_farmlands
+                if season_farmland.ph
+                and season_farmland.season.number <= season_number
+                and season_farmland.season.number > (limed_season_number or 0)
+            ),
+            key=lambda season_farmland: season_farmland.season.number,
+            default=None,
+        )
+
+        start_season = limed_season_number
+        start_harvests = 0
+        if ph_season_farmland is not None:
+            ph_harvests = LimeCalculator._harvests_from_ph(ph_season_farmland)
+            if ph_harvests is not None:
+                start_season = ph_season_farmland.season.number
+                start_harvests = ph_harvests
+
+        if start_season is None:
             return LimeHistory(harvests_since_limed=None, limed_season_number=None)
 
-        limed_season_number = max(limed_numbers)
-        harvests = sum(
+        harvests = start_harvests + sum(
             1
             for season_farmland in earlier_seasons
-            if season_farmland.season.number >= limed_season_number
+            if season_farmland.season.number >= start_season
             and season_farmland.crop_id is not None
             and not season_farmland.fallow
         )
         return LimeHistory(harvests_since_limed=harvests, limed_season_number=limed_season_number)
+
+    @staticmethod
+    def _harvests_from_ph(season_farmland: SeasonFarmland) -> int | None:
+        """
+        Convert the pH entered on a card to harvests since liming, averaged by each soil's share.
+
+        :param season_farmland: (SeasonFarmland) the card the pH was entered on.
+        :return: (int | None) the nearest whole harvest, None if no entered soil is on the farmland.
+        """
+        farmland = season_farmland.farmland
+        zones = [
+            zone
+            for zone in SoilZones.from_field(
+                farmland.field_soil_types, farmland.field_size_ha
+            ).zones
+            if zone.soil in season_farmland.ph
+        ]
+        if not zones:
+            return None
+
+        ideal_ph = SoilZones.soil_rate(IDEAL_PH)
+        drop_per_harvest = SoilZones.soil_rate(PH_DROP_PER_HARVEST)
+        harvests = sum(
+            zone.share
+            * max(0.0, ideal_ph(zone) - season_farmland.ph[zone.soil])
+            / drop_per_harvest(zone)
+            for zone in zones
+        )
+        return math.floor(harvests / sum(zone.share for zone in zones) + 0.5)

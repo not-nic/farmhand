@@ -37,6 +37,7 @@ class TestSeasonFarmlandIsUntouched:
             ("chopped_straw", True),
             ("fallow", True),
             ("notes", "Sown already."),
+            ("ph", {"loam": 6.0}),
             ("harvested_at", datetime.now()),
         ],
     )

@@ -394,6 +394,44 @@ class TestPlanningRoutes:
         assert farmland_plan["lime"]["cost"] > 0
         assert lime_flag["state"] == "required"
 
+    def test_lime_plan_starts_from_the_cards_ph(
+        self, client, session, farms, precision_farming_season, precision_farming_wheat
+    ) -> None:
+        """
+        Test that the lime plan uses the actual pH when it's saved on the farmland's card.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param precision_farming_season: (Season) active precision farming season fixture.
+        :param precision_farming_wheat: (Crop) Wheat with nitrogen targets fixture.
+        """
+        client.put(self.season_farmland_url(farms[1].id, 1, 1), json={"ph": {"sandy_loam": 6.25}})
+
+        lime = client.get(self.farmland_plan_url(farms[1].id, 1, 1)).json()["lime"]
+
+        assert lime["harvests_since_limed"] == 2
+
+    @pytest.mark.parametrize("ph", [4.4, 8.1])
+    def test_ph_outside_the_games_range_returns_422(
+        self, client, session, farms, precision_farming_season, ph
+    ) -> None:
+        """
+        Test that a 422 is returned when an actual pH is outside the game's range.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param precision_farming_season: (Season) active precision farming season fixture.
+        :param ph: (float) the actual pH to send.
+        """
+        response = client.put(
+            self.season_farmland_url(farms[1].id, 1, 1),
+            json={"ph": {"sandy_loam": ph}},
+        )
+
+        assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+
     def test_lime_flag_required_after_three_harvests_since_liming(
         self,
         client,

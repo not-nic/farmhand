@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 from uuid import UUID as PyUUID
 from uuid import uuid4
 
-from sqlalchemy import UUID, Boolean, DateTime, Enum, ForeignKey, Integer, Text
+from sqlalchemy import JSON, UUID, Boolean, DateTime, Enum, ForeignKey, Integer, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.schema import UniqueConstraint
 
@@ -59,6 +59,7 @@ class SeasonFarmland(SqlAlchemyBase):
         Enum(CropStatus, native_enum=False), nullable=False, default=CropStatus.GROWING
     )
     harvested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    ph: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, nullable=False)
 
@@ -94,6 +95,7 @@ class SeasonFarmland(SqlAlchemyBase):
                 self.chopped_straw,
                 self.fallow,
                 self.notes,
+                self.ph,
                 self.harvested_at,
                 self.events,
                 self.layers,
