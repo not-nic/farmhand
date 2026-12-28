@@ -1,0 +1,30 @@
+name: "Run SonarCloud"
+
+on:
+  workflow_call:
+
+jobs:
+  sonarcloud:
+    name: "SonarCloud Scan"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+
+    steps:
+      - name: "Checkout code"
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: "Download coverage report"
+        uses: actions/download-artifact@v8
+        with:
+          name: coverage
+
+      - name: "SonarCloud Auth"
+        uses: SonarSource/sonarqube-auth-action@v1
+
+      - name: "SonarCloud Scan"
+        uses: SonarSource/sonarqube-scan-action@v8.5.1
