@@ -112,3 +112,62 @@ class TestSeasonFarmlandIsUntouched:
         Test that limed_this_season is False when no 'limed' event is recorded.
         """
         assert _card().limed_this_season is False
+
+    def test_last_limed_is_the_latest_earlier_season_with_a_limed_event(
+        self, limed_season_farmlands: list[SeasonFarmland]
+    ) -> None:
+        """
+        Test that last_limed is the number of the latest earlier season with a 'limed' event.
+
+        :param limed_season_farmlands: (list[SeasonFarmland]) four seasons, limed in season 1
+        """
+        assert limed_season_farmlands[3].last_limed == 1
+
+    def test_last_limed_ignores_the_season_itself(
+        self, limed_season_farmlands: list[SeasonFarmland]
+    ) -> None:
+        """
+        Test that last_limed is None when the only 'limed' event is in the season itself.
+
+        :param limed_season_farmlands: (list[SeasonFarmland]) four seasons, limed in season 1
+        """
+        assert limed_season_farmlands[0].last_limed is None
+
+    def test_previous_is_the_farmlands_season_numbered_one_lower(
+        self, limed_season_farmlands: list[SeasonFarmland]
+    ) -> None:
+        """
+        Test that previous is the farmland's season numbered one lower.
+
+        :param limed_season_farmlands: (list[SeasonFarmland]) four seasons, limed in season 1
+        """
+        assert limed_season_farmlands[2].previous is limed_season_farmlands[1]
+
+    @pytest.mark.parametrize(
+        "index, expected",
+        [(0, True), (1, True), (2, False), (3, False)],
+    )
+    def test_is_cropped_is_true_only_for_a_crop_that_is_not_fallow(
+        self, limed_season_farmlands: list[SeasonFarmland], index: int, expected: bool
+    ) -> None:
+        """
+        Test that is_cropped is True with a crop, and False when fallow or with no crop.
+
+        :param limed_season_farmlands: (list[SeasonFarmland]) wheat, wheat, fallow, then no crop
+        :param index: (int) which season to check
+        :param expected: (bool) the expected is_cropped
+        """
+        assert limed_season_farmlands[index].is_cropped is expected
+
+    @pytest.mark.parametrize("index, expected", [(0, True), (1, False), (3, True)])
+    def test_can_record_in_a_planned_season_waits_for_the_previous_crop_to_finish(
+        self, limed_season_farmlands: list[SeasonFarmland], index: int, expected: bool
+    ) -> None:
+        """
+        Test that can_record in a planned season is True with no previous season or a finished one.
+
+        :param limed_season_farmlands: (list[SeasonFarmland]) four planned seasons, limed in season 1
+        :param index: (int) which season to check
+        :param expected: (bool) the expected can_record
+        """
+        assert limed_season_farmlands[index].can_record is expected

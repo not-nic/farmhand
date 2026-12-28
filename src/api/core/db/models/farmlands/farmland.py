@@ -7,7 +7,7 @@ from sqlalchemy import JSON, UUID, Boolean, DateTime, Enum, ForeignKey, Integer,
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.schema import UniqueConstraint
 
-from src.api.constants import FarmlandType, FarmTypes, SoilTypes
+from src.api.constants import FarmlandType, FarmTypes, SeasonStatus, SoilTypes
 from src.api.core.db.models._model_base import SqlAlchemyBase
 from src.api.core.schema.precision_farming import SoilComposition
 
@@ -95,8 +95,12 @@ class Farmland(SqlAlchemyBase):
         lazy="selectin",
     )
 
-    season_farmlands: Mapped[list[SeasonFarmland]] = relationship(
-        "SeasonFarmland", back_populates="farmland", cascade="all, delete-orphan"
+    seasons: Mapped[list[SeasonFarmland]] = relationship(
+        "SeasonFarmland",
+        back_populates="farmland",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+        join_depth=2,
     )
 
     def __repr__(self):
@@ -209,3 +213,13 @@ class Farmland(SqlAlchemyBase):
         :return: (bool) if the farmland is a field.
         """
         return self.type == FarmlandType.FIELD
+
+    @property
+    def active_season(self) -> SeasonFarmland | None:
+        """
+        Get this farmland's season in the farm's active season.
+        :return: (SeasonFarmland | None) the active season, None if the farmland isn't in it.
+        """
+        return next(
+            (season for season in self.seasons if season.season.status == SeasonStatus.ACTIVE), None
+        )

@@ -25,7 +25,6 @@ from src.api.services.calculations.game_values import (
 )
 from src.api.services.calculations.lime import (
     LimeCalculator,
-    LimeHistory,
     LimePlanResult,
     LimeStatus,
 )
@@ -60,7 +59,6 @@ __all__ = [
     "NitrogenSource",
     "NitrogenSourceValues",
     "LimeCalculator",
-    "LimeHistory",
     "LimePlanResult",
     "LimeStatus",
     "LayerRole",

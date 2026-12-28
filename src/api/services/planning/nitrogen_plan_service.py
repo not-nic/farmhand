@@ -18,7 +18,6 @@ from src.api.core.repositories import (
     NitrogenLayerRepository,
     SeasonFarmlandEventRepository,
     SeasonFarmlandRepository,
-    SeasonRepository,
 )
 from src.api.core.repositories.nitrogen_layer_repository import NitrogenLayerValues
 from src.api.core.schema.seasons.planning import (
@@ -63,12 +62,10 @@ class NitrogenPlanService:
 
     def __init__(
         self,
-        seasons: SeasonRepository,
         season_farmlands: SeasonFarmlandRepository,
         events: SeasonFarmlandEventRepository,
         layers: NitrogenLayerRepository,
     ) -> None:
-        self.seasons = seasons
         self.season_farmlands = season_farmlands
         self.events = events
         self.layers = layers
@@ -82,62 +79,59 @@ class NitrogenPlanService:
         :return: (NitrogenPlanService) the service.
         """
         return cls(
-            SeasonRepository(db),
             SeasonFarmlandRepository(db),
             SeasonFarmlandEventRepository(db),
             NitrogenLayerRepository(db),
         )
 
-    def plan(self, season_farmland: SeasonFarmland) -> NitrogenPlanResult | None:
+    def plan(self, season: SeasonFarmland) -> NitrogenPlanResult | None:
         """
         Calculate a farmland's nitrogen plan for its season.
 
-        :param season_farmland: (SeasonFarmland) the farmland's season.
+        :param season: (SeasonFarmland) the farmland's season.
         :return: (NitrogenPlanResult | None) the nitrogen plan, None on a base game farm or with no crop.
         """
-        farmland = season_farmland.farmland
-        if not farmland.is_precision_farming or season_farmland.crop is None:
+        farmland = season.farmland
+        if not farmland.is_precision_farming or season.crop is None:
             return None
 
-        stored_layers = season_farmland.layers
+        stored_layers = season.layers
         passes = (
-            self._passes_from_layers(season_farmland, stored_layers)
+            self._passes_from_layers(season, stored_layers)
             if stored_layers
             else self._default_passes(farmland.organic)
         )
 
-        calculator = NitrogenCalculator(season_farmland.crop, farmland)
+        calculator = NitrogenCalculator(season.crop, farmland)
         return calculator.build_plan(
-            season_farmland.chopped_straw, season_farmland.cover_crop_id is not None, passes
+            season.chopped_straw, season.cover_crop_type is not None, passes
         )
 
     def response(
-        self, season_farmland: SeasonFarmland, result: NitrogenPlanResult | None
+        self, season: SeasonFarmland, result: NitrogenPlanResult | None
     ) -> NitrogenPlanResponse | None:
         """
         Build a farmland's nitrogen plan response.
 
-        :param season_farmland: (SeasonFarmland) the farmland's season.
+        :param season: (SeasonFarmland) the farmland's season.
         :param result: (NitrogenPlanResult | None) the nitrogen plan.
         :return: (NitrogenPlanResponse | None) the nitrogen plan response.
         """
         if result is None:
             return None
 
-        farmland = season_farmland.farmland
+        farmland = season.farmland
         organic_sources = list(self.ORGANIC_SOURCES)
         top_up_sources = organic_sources if farmland.organic else list(self.TOP_UP_SOURCES)
 
         return NitrogenPlanResponse(
             no_nitrogen_needed=result.target_kg <= 0,
             credits=NitrogenCreditsResponse(
-                chopped_straw=season_farmland.chopped_straw,
-                cover_crop=(
-                    season_farmland.cover_crop.fruit_type if season_farmland.cover_crop else None
-                ),
+                chopped_straw=season.chopped_straw,
+                cover_crop=season.cover_crop_type,
                 kg_per_ha=result.credits.kg_per_ha,
             ),
-            layers=self._layers_to_response(season_farmland, season_farmland.layers, result.layers),
+            layers=self._layers_to_response(season, season.layers, result.layers),
             target_kg_per_ha=result.target_kg_per_ha,
             in_place_kg_per_ha=result.in_place_kg_per_ha,
             nitrogen_targets=result.nitrogen_targets,
@@ -145,36 +139,34 @@ class NitrogenPlanService:
         )
 
     async def update(
-        self, season_farmland: SeasonFarmland, update: NitrogenPlanUpdate
+        self, season: SeasonFarmland, update: NitrogenPlanUpdate
     ) -> NitrogenPlanResponse:
         """
         Update a farmland's nitrogen layers, keeping any applied layers.
 
-        :param season_farmland: (SeasonFarmland) the farmland's season.
+        :param season: (SeasonFarmland) the farmland's season.
         :param update: (NitrogenPlanUpdate) the new layers and chopped straw flag.
         :return: (NitrogenPlanResponse) the updated nitrogen plan.
         :raises: ValueError if the farm isn't Precision Farming, there's no crop, or a layer is invalid.
         :raises: NitrogenPlanLockedError if the update changes an applied layer.
         """
-        farmland = season_farmland.farmland
+        farmland = season.farmland
         if not farmland.is_precision_farming:
             raise ValueError("Nitrogen plans are only available on Precision Farming farms.")
-        if season_farmland.crop is None:
+        if season.crop is None:
             raise ValueError("This farmland has no crop assigned for this season.")
 
-        stored_layers = season_farmland.layers
-        applied_events = season_farmland.applied_nitrogen_events
+        stored_layers = season.layers
+        applied_events = season.applied_nitrogen_events
         self._check_applied_layers_unchanged(stored_layers, applied_events, update.layers)
         self._validate_layer_sources(farmland.organic, update.layers)
 
         chopped_straw = (
-            update.chopped_straw
-            if update.chopped_straw is not None
-            else season_farmland.chopped_straw
+            update.chopped_straw if update.chopped_straw is not None else season.chopped_straw
         )
 
-        calculator = NitrogenCalculator(season_farmland.crop, farmland)
-        credits = calculator.credits(chopped_straw, season_farmland.cover_crop_id is not None)
+        calculator = NitrogenCalculator(season.crop, farmland)
+        credits = calculator.credits(chopped_straw, season.cover_crop_type is not None)
         applied_kg_per_ha = sum(
             calculator.main_soil_rate(
                 NitrogenAppliedPayload.model_validate(event.payload).kg_per_zone
@@ -192,36 +184,36 @@ class NitrogenPlanService:
         )
 
         if update.chopped_straw is not None:
-            await self.season_farmlands.update(season_farmland, chopped_straw=update.chopped_straw)
+            await self.season_farmlands.update(season, chopped_straw=update.chopped_straw)
 
         keep_ids = {layer.id for layer in stored_layers if layer.id in applied_events}
-        await self.layers.delete_for_season_farmland(season_farmland.id, keep_ids)
-        await self.layers.bulk_create(season_farmland.id, layer_values)
+        await self.layers.delete_for_season_farmland(season.id, keep_ids)
+        await self.layers.bulk_create(season.id, layer_values)
         await self.season_farmlands.save()
-        await self.season_farmlands.refresh(season_farmland, ["layers"])
+        await self.season_farmlands.refresh(season, ["layers"])
 
-        return self.response(season_farmland, self.plan(season_farmland))
+        return self.response(season, self.plan(season))
 
     async def apply_layer(
-        self, season_farmland: SeasonFarmland, layer_id: UUID | None, pass_number: int | None
+        self, season: SeasonFarmland, layer_id: UUID | None, pass_number: int | None
     ) -> None:
         """
         Mark a nitrogen layer as applied.
 
-        :param season_farmland: (SeasonFarmland) the farmland's season.
+        :param season: (SeasonFarmland) the farmland's season.
         :param layer_id: (UUID | None) the layer to apply.
         :param pass_number: (int | None) the layer's pass number, when no layer_id is given.
         :raises: LookupError if the layer doesn't exist.
         :raises: ValueError if there's no crop, no layer is given, or it's already applied.
         """
-        if season_farmland.crop is None:
+        if season.crop is None:
             raise ValueError("This farmland has no crop assigned for this season.")
         if layer_id is None and pass_number is None:
             raise ValueError("A 'nitrogen_applied' event needs a layer_id or pass_number.")
 
-        stored_layers = season_farmland.layers
+        stored_layers = season.layers
         if not stored_layers:
-            stored_layers = await self._save_default_layers(season_farmland)
+            stored_layers = await self._save_default_layers(season)
 
         if layer_id is not None:
             db_layer = next((layer for layer in stored_layers if layer.id == layer_id), None)
@@ -232,13 +224,13 @@ class NitrogenPlanService:
             if db_layer is None:
                 raise ValueError(f"No nitrogen layer found for pass number '{pass_number}'.")
 
-        if db_layer.id in season_farmland.applied_nitrogen_events:
+        if db_layer.id in season.applied_nitrogen_events:
             raise ValueError(f"Nitrogen layer '{db_layer.id}' is already applied.")
 
-        specs = self._passes_from_layers(season_farmland, stored_layers)
-        calculator = NitrogenCalculator(season_farmland.crop, season_farmland.farmland)
+        specs = self._passes_from_layers(season, stored_layers)
+        calculator = NitrogenCalculator(season.crop, season.farmland)
         plan = calculator.build_plan(
-            season_farmland.chopped_straw, season_farmland.cover_crop_id is not None, specs
+            season.chopped_straw, season.cover_crop_type is not None, specs
         )
         computed = plan.layers[stored_layers.index(db_layer)]
 
@@ -249,10 +241,10 @@ class NitrogenPlanService:
             total_kg=computed.total_kg,
         )
         await self.events.create_event(
-            season_farmland.id, FieldEventKind.NITROGEN_APPLIED, payload.model_dump(mode="json")
+            season.id, FieldEventKind.NITROGEN_APPLIED, payload.model_dump(mode="json")
         )
 
-    async def top_up_estimate(self, farmland: Farmland, crop: Crop) -> NitrogenLayer | None:
+    def top_up_estimate(self, farmland: Farmland, crop: Crop) -> NitrogenLayer | None:
         """
         Estimate a farmland's top-up fertiliser layer for a crop.
 
@@ -260,23 +252,16 @@ class NitrogenPlanService:
         :param crop: (Crop) the crop to estimate for.
         :return: (NitrogenLayer | None) the top-up layer, or None if there are no layers.
         """
-        chopped_straw = False
-        cover_crop = False
+        season = farmland.active_season
         passes = self._default_passes(farmland.organic)
+        if season is not None and season.layers:
+            passes = self._passes_from_layers(season, season.layers)
 
-        active_season = await self.seasons.get_active(farmland.farm_id)
-        if active_season is not None:
-            season_farmland = await self.season_farmlands.get_by_season_and_farmland(
-                active_season.id, farmland.id
-            )
-            if season_farmland is not None:
-                chopped_straw = season_farmland.chopped_straw
-                cover_crop = season_farmland.cover_crop_id is not None
-                if season_farmland.layers:
-                    passes = self._passes_from_layers(season_farmland, season_farmland.layers)
-
-        calculator = NitrogenCalculator(crop, farmland)
-        plan = calculator.build_plan(chopped_straw, cover_crop, passes)
+        plan = NitrogenCalculator(crop, farmland).build_plan(
+            season is not None and season.chopped_straw,
+            season is not None and season.cover_crop_type is not None,
+            passes,
+        )
         return plan.layers[-1] if plan.layers else None
 
     def _default_passes(self, organic: bool) -> list[NitrogenLayerSpec]:
@@ -295,16 +280,16 @@ class NitrogenPlanService:
         ]
 
     def _passes_from_layers(
-        self, season_farmland: SeasonFarmland, stored_layers: list[NitrogenLayerModel]
+        self, season: SeasonFarmland, stored_layers: list[NitrogenLayerModel]
     ) -> list[NitrogenLayerSpec]:
         """
         Convert a farmland's stored layers into calculator layers.
 
-        :param season_farmland: (SeasonFarmland) the farmland's season.
+        :param season: (SeasonFarmland) the farmland's season.
         :param stored_layers: (list[NitrogenLayer]) the stored layers.
         :return: (list[NitrogenLayerSpec]) the calculator layers.
         """
-        applied_events = season_farmland.applied_nitrogen_events
+        applied_events = season.applied_nitrogen_events
         specs = []
         for layer in stored_layers:
             event = applied_events.get(layer.id)
@@ -323,19 +308,19 @@ class NitrogenPlanService:
 
     def _layers_to_response(
         self,
-        season_farmland: SeasonFarmland,
+        season: SeasonFarmland,
         stored_layers: list[NitrogenLayerModel],
         computed_layers: list[NitrogenLayer],
     ) -> list[NitrogenLayerResponse]:
         """
         Build the response for each nitrogen layer.
 
-        :param season_farmland: (SeasonFarmland) the farmland's season.
+        :param season: (SeasonFarmland) the farmland's season.
         :param stored_layers: (list[NitrogenLayer]) the stored layers, empty for the default plan.
         :param computed_layers: (list[NitrogenLayer]) the calculated layers.
         :return: (list[NitrogenLayerResponse]) the layer responses.
         """
-        applied_events = season_farmland.applied_nitrogen_events
+        applied_events = season.applied_nitrogen_events
         responses = []
 
         for index, computed in enumerate(computed_layers):
@@ -425,16 +410,14 @@ class NitrogenPlanService:
                     "The top-up amount can't be edited while an organic layer is applied."
                 )
 
-    async def _save_default_layers(
-        self, season_farmland: SeasonFarmland
-    ) -> list[NitrogenLayerModel]:
+    async def _save_default_layers(self, season: SeasonFarmland) -> list[NitrogenLayerModel]:
         """
         Save a farmland's default nitrogen layers.
 
-        :param season_farmland: (SeasonFarmland) the farmland's season.
+        :param season: (SeasonFarmland) the farmland's season.
         :return: (list[NitrogenLayer]) the saved layers.
         """
-        default_passes = self._default_passes(season_farmland.farmland.organic)
+        default_passes = self._default_passes(season.farmland.organic)
         layer_values = [
             NitrogenLayerValues(
                 role=(
@@ -448,8 +431,8 @@ class NitrogenPlanService:
             )
             for index, spec in enumerate(default_passes, start=1)
         ]
-        await self.layers.delete_for_season_farmland(season_farmland.id, set())
-        return await self.layers.bulk_create(season_farmland.id, layer_values)
+        await self.layers.delete_for_season_farmland(season.id, set())
+        return await self.layers.bulk_create(season.id, layer_values)
 
     def _layer_values_for_update(
         self,

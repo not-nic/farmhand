@@ -5,7 +5,7 @@ Python module containing unit tests for the lime calculator.
 import pytest
 
 from src.api.services.calculations.game_values import LIME_PRICE_PER_LITER
-from src.api.services.calculations.lime import LimeCalculator, LimeHistory, LimeStatus
+from src.api.services.calculations.lime import LimeCalculator, LimeStatus
 
 
 @pytest.mark.usefixtures("db", "unit_test_user")
@@ -123,15 +123,3 @@ class TestLimeCalculator:
         plan = LimeCalculator(light_farmland).build_plan(3, limed_this_season)
 
         assert plan.cost == pytest.approx(plan.field_total_liters * LIME_PRICE_PER_LITER)
-
-    def test_history_counts_harvests_since_lime_ignoring_fallow_and_cropless_seasons(
-        self, limed_season_farmlands
-    ) -> None:
-        """
-        Test that history counts harvests since liming, skipping fallow and cropless seasons.
-
-        :param limed_season_farmlands: (list[SeasonFarmland]) four seasons, limed in season 1
-        """
-        history = LimeCalculator.history(limed_season_farmlands, season_number=5)
-
-        assert history == LimeHistory(harvests_since_limed=2, limed_season_number=1)

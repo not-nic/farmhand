@@ -5,9 +5,7 @@ Python module containing a Lime Calculator to compute when a farmland should be 
 import math
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING
 
-from src.api.constants import FieldEventKind
 from src.api.core.db.models import Farmland
 from src.api.core.schema.precision_farming.precision_farming import Range, SoilTypeValues
 from src.api.services.calculations.game_values import (
@@ -20,9 +18,6 @@ from src.api.services.calculations.game_values import (
     PH_DROP_PER_HARVEST,
 )
 
-if TYPE_CHECKING:
-    from src.api.core.db.models import SeasonFarmland
-
 
 class LimeStatus(StrEnum):
     """
@@ -32,17 +27,6 @@ class LimeStatus(StrEnum):
     NOT_DUE = "not_due"
     DUE = "due"
     LIMED = "limed"
-
-
-@dataclass(frozen=True)
-class LimeHistory:
-    """
-    A dataclass containing how many harvests a farmland has had since it was last limed
-    and the season number.
-    """
-
-    harvests_since_limed: int | None
-    limed_season_number: int | None
 
 
 @dataclass(frozen=True)
@@ -154,74 +138,19 @@ class LimeCalculator:
     def _liters_per_ha(ph_drop: float) -> float:
         return (ph_drop / LIME_PH_STEP) * LIME_LITERS_PER_HA_PER_STEP
 
-    @staticmethod
-    def history(season_farmlands: list[SeasonFarmland], season_number: int) -> LimeHistory:
+    def harvests_from_ph(self, ph: dict[str, float]) -> int | None:
         """
-        Get the lime history for a given farmland and its season.
+        Convert an entered pH to harvests since liming, averaged by each soil's share.
 
-        :param season_farmlands: (list[SeasonFarmland]) The farmlands state in each season.
-        :param season_number: (int) The season being planned.
-        :return: (LimeHistory) The farmlands lime history.
-        """
-        earlier_seasons = [
-            season_farmland
-            for season_farmland in season_farmlands
-            if season_farmland.season.number < season_number
-        ]
-        limed_numbers = [
-            season_farmland.season.number
-            for season_farmland in earlier_seasons
-            if any(event.kind == FieldEventKind.LIMED for event in season_farmland.events)
-        ]
-        limed_season_number = max(limed_numbers, default=None)
-        ph_season_farmland = max(
-            (
-                season_farmland
-                for season_farmland in season_farmlands
-                if season_farmland.ph
-                and season_farmland.season.number <= season_number
-                and season_farmland.season.number > (limed_season_number or 0)
-            ),
-            key=lambda season_farmland: season_farmland.season.number,
-            default=None,
-        )
-
-        start_season = limed_season_number
-        start_harvests = 0
-        if ph_season_farmland is not None:
-            ph_harvests = LimeCalculator._harvests_from_ph(ph_season_farmland)
-            if ph_harvests is not None:
-                start_season = ph_season_farmland.season.number
-                start_harvests = ph_harvests
-
-        if start_season is None:
-            return LimeHistory(harvests_since_limed=None, limed_season_number=None)
-
-        harvests = start_harvests + sum(
-            1
-            for season_farmland in earlier_seasons
-            if season_farmland.season.number >= start_season
-            and season_farmland.crop_id is not None
-            and not season_farmland.fallow
-        )
-        return LimeHistory(harvests_since_limed=harvests, limed_season_number=limed_season_number)
-
-    @staticmethod
-    def _harvests_from_ph(season_farmland: SeasonFarmland) -> int | None:
-        """
-        Convert the pH entered on a card to harvests since liming, averaged by each soil's share.
-
-        :param season_farmland: (SeasonFarmland) the card the pH was entered on.
+        :param ph: (dict[str, float]) the pH entered for each soil type.
         :return: (int | None) the nearest whole harvest, None if no entered soil is on the farmland.
         """
-        soil_composition = season_farmland.farmland.soil_composition
         harvests_per_soil = SoilTypeValues(
             **{
-                soil.value: max(0.0, IDEAL_PH.get(soil) - season_farmland.ph[soil])
-                / PH_DROP_PER_HARVEST.get(soil)
-                for soil in soil_composition.types
-                if soil in season_farmland.ph
+                soil.value: max(0.0, IDEAL_PH.get(soil) - ph[soil]) / PH_DROP_PER_HARVEST.get(soil)
+                for soil in self.soil.types
+                if soil in ph
             }
         )
-        harvests = soil_composition.average(harvests_per_soil)
+        harvests = self.soil.average(harvests_per_soil)
         return None if harvests is None else math.floor(harvests + 0.5)

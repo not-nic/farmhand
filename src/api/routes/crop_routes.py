@@ -154,11 +154,11 @@ async def get_crop_estimates(
 
     estimate_service = EstimateService.from_db(db)
     if season_number is None:
-        return await estimate_service.build_estimates(farmland, crop)
+        return estimate_service.build_estimates(farmland, crop)
 
     season = await SeasonRepository(db).get_by_number(current_farm.id, season_number)
     if not season:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Season not found.")
 
-    outstanding = await estimate_service.season_plan.farmland_outstanding_flags(season, farmland)
-    return await estimate_service.build_estimates(farmland, crop, outstanding)
+    outstanding = estimate_service.season_plan.farmland_outstanding_flags(season, farmland)
+    return estimate_service.build_estimates(farmland, crop, outstanding)

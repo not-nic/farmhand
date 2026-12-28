@@ -42,7 +42,7 @@ class EstimateService:
         """
         return cls(SeasonPlanService.from_db(db), NitrogenPlanService.from_db(db))
 
-    async def build_estimates(
+    def build_estimates(
         self,
         farmland: Farmland,
         crop: Crop,
@@ -57,7 +57,7 @@ class EstimateService:
         :return: (MetricsResponseModel) the estimates.
         """
         if outstanding is None:
-            outstanding = await self.season_plan.active_outstanding_flags(farmland)
+            outstanding = self.season_plan.active_outstanding_flags(farmland)
 
         seed_plan = SeedCalculator(crop, farmland).build_plan()
         estimated_yield = YieldCalculator.calculate_yield(
@@ -67,7 +67,7 @@ class EstimateService:
 
         is_precision_farming = farmland.is_precision_farming
         if is_precision_farming:
-            top_up = await self.nitrogen_plan.top_up_estimate(farmland, crop)
+            top_up = self.nitrogen_plan.top_up_estimate(farmland, crop)
             fertilizer_usage = top_up.liters if top_up else 0.0
             fertilizer_costs = top_up.cost if top_up else 0.0
         else:

@@ -306,7 +306,7 @@ class SeasonService:
             crop_split.append(self._build_fallow_entry(fallow_area_ha, planned_area_ha))
         crop_split.sort(key=lambda entry: entry.area_ha, reverse=True)
 
-        estimates = await self._build_estimate_totals(season, cropped_cards)
+        estimates = self._build_estimate_totals(cropped_cards)
 
         return SeasonMetricsResponse(
             total_area_ha=total_area_ha,
@@ -466,13 +466,10 @@ class SeasonService:
             percent=fallow_area_ha / planned_area_ha * 100,
         )
 
-    async def _build_estimate_totals(
-        self, season: Season, cropped_cards: list[SeasonFarmland]
-    ) -> SeasonEstimatesTotals:
+    def _build_estimate_totals(self, cropped_cards: list[SeasonFarmland]) -> SeasonEstimatesTotals:
         """
         Calculate the totals of the per-card yield, seed, fertiliser and
         income estimates across every card that has a crop assigned.
-        :param season: the season the cards belong to.
         :param cropped_cards: the cards that have a crop assigned.
         :return: the summed estimate totals.
         """
@@ -487,10 +484,8 @@ class SeasonService:
         )
 
         for card in cropped_cards:
-            outstanding = await self.season_plan_service.outstanding_flags(season, card)
-            estimates = await self.estimate_service.build_estimates(
-                card.farmland, card.crop, outstanding
-            )
+            outstanding = self.season_plan_service.outstanding_flags(card)
+            estimates = self.estimate_service.build_estimates(card.farmland, card.crop, outstanding)
             totals.potential_yield += estimates.estimated_yield.potential_yield
             totals.harvest_value += estimates.estimated_yield.harvest_value
             totals.seed_usage += estimates.estimated_seed_usage.seed_usage

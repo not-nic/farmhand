@@ -621,6 +621,21 @@ async def precision_farming_season(farms, precision_farming_farmlands, db) -> Se
 
 
 @pytest.fixture
+async def farmland_in_active_season(
+    precision_farming_season, precision_farming_farmland, db
+) -> Farmland:
+    """
+    Fixture for precision farming farmland #1 with its seasons loaded, in the active season.
+    :param precision_farming_season: active precision farming season fixture.
+    :param precision_farming_farmland: precision farming farmland fixture.
+    :param db: database session fixture.
+    :return: (Farmland) the farmland, with its seasons loaded.
+    """
+    await FarmlandRepository(db).refresh(precision_farming_farmland, ["seasons"])
+    return precision_farming_farmland
+
+
+@pytest.fixture
 async def planned_seasons(
     farms, precision_farming_farmlands, precision_farming_season, db
 ) -> list[Season]:
@@ -828,6 +843,8 @@ async def limed_season_farmlands(farms, base_game_farmland, wheat, db) -> list[S
 
     for season_farmland in season_farmlands:
         await season_farmland_repository.refresh(season_farmland, ["events"])
+
+    await FarmlandRepository(db).refresh(base_game_farmland, ["seasons"])
 
     return [
         await season_farmland_repository.get_by_id(season_farmland.id)

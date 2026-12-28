@@ -7,7 +7,7 @@ from sqlalchemy import JSON, UUID, Boolean, DateTime, Enum, ForeignKey, Integer,
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.schema import UniqueConstraint
 
-from src.api.constants import CropStatus, FieldEventKind
+from src.api.constants import CropStatus, FieldEventKind, SeasonStatus
 from src.api.core.db.models._model_base import SqlAlchemyBase
 
 if TYPE_CHECKING:
@@ -38,7 +38,7 @@ class SeasonFarmland(SqlAlchemyBase):
         UUID, ForeignKey("farmlands.id", ondelete="CASCADE"), nullable=False
     )
     farmland: Mapped[Farmland] = relationship(
-        "Farmland", back_populates="season_farmlands", lazy="selectin"
+        "Farmland", back_populates="seasons", lazy="selectin", join_depth=2
     )
 
     crop_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("crops.id"), nullable=True)
@@ -134,10 +134,86 @@ class SeasonFarmland(SqlAlchemyBase):
         return mapping
 
     @property
+    def number(self) -> int:
+        """
+        Get the number of the season this belongs to.
+        :return: (int) the season's number.
+        """
+        return self.season.number
+
+    @property
+    def is_cropped(self) -> bool:
+        """
+        Check whether the season has a crop and isn't fallow, so it's harvested.
+        :return: (bool) whether the season is cropped.
+        """
+        return self.crop is not None and not self.fallow
+
+    @property
+    def crop_type(self) -> str | None:
+        """
+        Get the fruit type of the season's crop.
+        :return: (str | None) the crop's fruit type, None with no crop.
+        """
+        return self.crop.fruit_type if self.crop else None
+
+    @property
+    def cover_crop_type(self) -> str | None:
+        """
+        Get the fruit type of the season's cover crop.
+        :return: (str | None) the cover crop's fruit type, None with no cover crop.
+        """
+        return self.cover_crop.fruit_type if self.cover_crop else None
+
+    @property
     def limed_this_season(self) -> bool:
         """
         Check whether a lime event has been recorded this season.
 
         :return: (bool) whether any recorded event is a 'limed' event.
         """
-        return any(event.kind == FieldEventKind.LIMED for event in self.events)
+        return self.get_event(FieldEventKind.LIMED) is not None
+
+    @property
+    def last_limed(self) -> int | None:
+        """
+        Get the latest earlier season the farmland was limed in.
+        :return: (int | None) that season's number, None if it was never limed before this season.
+        """
+        return max(
+            (
+                season.number
+                for season in self.farmland.seasons
+                if season.number < self.number and season.limed_this_season
+            ),
+            default=None,
+        )
+
+    @property
+    def previous(self) -> SeasonFarmland | None:
+        """
+        Get the farmland's season just before this one.
+        :return: (SeasonFarmland | None) the season numbered one lower, None if there isn't one.
+        """
+        return next(
+            (season for season in self.farmland.seasons if season.number == self.number - 1), None
+        )
+
+    @property
+    def can_record(self) -> bool:
+        """
+        Check whether work can be recorded this season.
+        :return: (bool) True in an active season, or a planned one once the previous season's crop is finished.
+        """
+        if self.season.status == SeasonStatus.PLANNED:
+            previous = self.previous
+            return previous is None or previous.finished
+        return self.season.status == SeasonStatus.ACTIVE
+
+    def get_event(self, kind: FieldEventKind) -> SeasonFarmlandEvent | None:
+        """
+        Get the event of a kind recorded this season.
+        :param kind: (FieldEventKind) the kind of event.
+        :return: (SeasonFarmlandEvent | None) the event, None if it isn't recorded.
+        """
+        return next((event for event in self.events if event.kind == kind), None)
