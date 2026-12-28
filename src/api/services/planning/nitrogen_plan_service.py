@@ -8,7 +8,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api.constants import FarmTypes, FieldEventKind
+from src.api.constants import FieldEventKind
 from src.api.core.db.models import Crop, Farmland, SeasonFarmland
 from src.api.core.db.models import (
     NitrogenLayer as NitrogenLayerModel,
@@ -28,7 +28,6 @@ from src.api.core.schema.seasons.planning import (
     NitrogenLayerUpdate,
     NitrogenPlanResponse,
     NitrogenPlanUpdate,
-    Range,
     SourceOptionsResponse,
 )
 from src.api.services.calculations.game_values import (
@@ -97,7 +96,7 @@ class NitrogenPlanService:
         :return: (NitrogenPlanResult | None) the nitrogen plan, None on a base game farm or with no crop.
         """
         farmland = season_farmland.farmland
-        if farmland.farm.farm_type != FarmTypes.PRECISION_FARMING or season_farmland.crop is None:
+        if not farmland.is_precision_farming or season_farmland.crop is None:
             return None
 
         stored_layers = season_farmland.layers
@@ -158,7 +157,7 @@ class NitrogenPlanService:
         :raises: NitrogenPlanLockedError if the update changes an applied layer.
         """
         farmland = season_farmland.farmland
-        if farmland.farm.farm_type != FarmTypes.PRECISION_FARMING:
+        if not farmland.is_precision_farming:
             raise ValueError("Nitrogen plans are only available on Precision Farming farms.")
         if season_farmland.crop is None:
             raise ValueError("This farmland has no crop assigned for this season.")
@@ -350,9 +349,9 @@ class NitrogenPlanService:
                     pass_number=computed.pass_number,
                     source=computed.source,
                     kg_per_ha=computed.kg_per_ha,
-                    kg_per_ha_range=Range.from_rate_range(computed.kg_per_ha_range),
+                    kg_per_ha_range=computed.kg_per_ha_range,
                     liters=computed.liters,
-                    liters_per_ha_range=Range.from_rate_range(computed.liters_per_ha_range),
+                    liters_per_ha_range=computed.liters_per_ha_range,
                     cost=computed.cost,
                     applied=computed.applied,
                     event_id=event.id if event else None,

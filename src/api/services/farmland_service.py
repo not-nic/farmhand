@@ -93,7 +93,7 @@ class FarmlandService:
 
         self.farmland_repository.update_obj(farmland, **update_data)
 
-        if all((farmland.type != previous_type, farmland.owned, farmland.combined_into_id is None)):
+        if all((farmland.type != previous_type, farmland.owned, not farmland.is_combined_member)):
             if farmland.is_field:
                 await self.season_service.add_farmland_cards(farmland)
             else:
@@ -125,7 +125,7 @@ class FarmlandService:
             logger.info("Farmland: %s (%s) is not owned.", farmland.number, farmland.id)
             raise ValueError(f"Farmland {farmland.number} is not owned.")
 
-        if farmland.members or farmland.combined_into_id is not None:
+        if farmland.members or farmland.is_combined_member:
             logger.info(
                 "Farmland: %s (%s) is part of a combined field.", farmland.number, farmland.id
             )
@@ -150,7 +150,7 @@ class FarmlandService:
         if not main_farmland.owned:
             raise ValueError(f"Farmland {main_farmland.number} is not owned.")
 
-        if main_farmland.combined_into_id is not None:
+        if main_farmland.is_combined_member:
             raise ValueError(
                 f"Farmland {main_farmland.number} is itself a member of a combined field."
             )

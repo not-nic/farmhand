@@ -6,6 +6,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer
 
+from src.api.constants import SoilTypes
+
 
 class SoilTypeValues(BaseModel):
     """
@@ -23,6 +25,29 @@ class SoilTypeValues(BaseModel):
     @model_serializer(mode="wrap")
     def _drop_missing(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         return {soil: value for soil, value in handler(self).items() if value is not None}
+
+    def get(self, soil_type: SoilTypes | None, default: float = 0.0) -> float:
+        """
+        Get the value for a soil type.
+
+        :param soil_type: (SoilTypes | None) the soil type to look up.
+        :param default: (float) the value to return when the soil type is None or has no value.
+        :return: (float) the soil type's value, or the default.
+        """
+        value = getattr(self, soil_type.value) if soil_type else None
+        return default if value is None else value
+
+
+class Range(BaseModel):
+    """
+    A min/max range of a per-hectare or per-litre figure across a
+    farmland's major soil types.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    min: float
+    max: float
 
 
 Polygon = list[list[float]]

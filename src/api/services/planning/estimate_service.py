@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api.constants import FarmTypes, FertilizerTypes
+from src.api.constants import FertilizerTypes
 from src.api.core.db.models import Crop, Farmland
 from src.api.core.schema.farmlands.metrics import (
     FertilizerUsageModel,
@@ -15,7 +15,6 @@ from src.api.core.schema.farmlands.metrics import (
     SeedUsageModel,
     TargetNitrogenModel,
 )
-from src.api.core.schema.seasons.planning import Range
 from src.api.services.calculations.flags import FlagKind
 from src.api.services.calculations.nitrogen import NitrogenCalculator
 from src.api.services.calculations.seeds import SeedCalculator
@@ -66,7 +65,7 @@ class EstimateService:
         )
         harvest_value = YieldCalculator.estimate_harvest_value(farmland, estimated_yield, crop)
 
-        is_precision_farming = farmland.farm.farm_type == FarmTypes.PRECISION_FARMING
+        is_precision_farming = farmland.is_precision_farming
         if is_precision_farming:
             top_up = await self.nitrogen_plan.top_up_estimate(farmland, crop)
             fertilizer_usage = top_up.liters if top_up else 0.0
@@ -94,7 +93,7 @@ class EstimateService:
             estimated_seed_usage=SeedUsageModel(
                 seed_usage=seed_plan.liters,
                 seed_costs=seed_plan.cost,
-                rate_range=Range.from_rate_range(seed_plan.rate_range),
+                rate_range=seed_plan.rate_range,
             ),
             estimated_fertilizer_usage=FertilizerUsageModel(
                 fertilizer_usage=fertilizer_usage, fertilizer_costs=fertilizer_costs
@@ -114,6 +113,4 @@ class EstimateService:
         :return: (TargetNitrogenModel) the target nitrogen.
         """
         target = NitrogenCalculator(crop, farmland).target()
-        return TargetNitrogenModel(
-            average_kg_ha=target.kg_per_ha, range=Range.from_rate_range(target.range)
-        )
+        return TargetNitrogenModel(average_kg_ha=target.kg_per_ha, range=target.range)

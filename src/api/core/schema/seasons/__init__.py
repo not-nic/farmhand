@@ -1,3 +1,5 @@
+from src.api.core.schema.precision_farming.precision_farming import Range
+
 from .planning import (
     EventCreateRequest,
     FarmlandPlanHeader,
@@ -11,7 +13,6 @@ from .planning import (
     NitrogenLayerUpdate,
     NitrogenPlanResponse,
     NitrogenPlanUpdate,
-    Range,
     RotationEntry,
     SeasonPlanResponse,
     SeasonPlanRow,

@@ -213,7 +213,7 @@ class SeasonService:
         if not farmland.owned:
             raise ValueError(f"Farmland '{farmland_number}' is not owned.")
 
-        if farmland.combined_into_id is not None:
+        if farmland.is_combined_member:
             raise ValueError(f"Farmland '{farmland_number}' is part of a combined field.")
 
         card = await self.season_farmland_repository.get_by_season_and_farmland(
@@ -366,7 +366,7 @@ class SeasonService:
         return [
             farmland
             for farmland in owned_farmlands
-            if farmland.is_field and farmland.combined_into_id is None
+            if farmland.is_field and not farmland.is_combined_member
         ]
 
     async def _active_and_planned_seasons(self, farm_id: UUID) -> list[Season]:

@@ -12,11 +12,9 @@ from src.api.services.calculations.flags import (
 from src.api.services.calculations.game_values import (
     CHOPPED_STRAW_CREDIT_KG_HA,
     COVER_CROP_CREDIT_KG_HA,
-    HEAVY_SOIL_TYPES,
     IDEAL_PH,
     LIME_DUE_INTERVAL_HARVESTS,
     LIME_HEAVY_DUE_INTERVAL_HARVESTS,
-    LIME_HEAVY_SHARE_THRESHOLD,
     LIME_LITERS_PER_HA_PER_STEP,
     LIME_PH_STEP,
     NITROGEN_SOURCE_VALUES,
@@ -41,7 +39,6 @@ from src.api.services.calculations.nitrogen import (
     NitrogenTarget,
     PlannedLayer,
 )
-from src.api.services.calculations.soil_zones import RateRange, SoilZone, SoilZones
 from src.api.services.calculations.yields import WeightedSum, YieldCalculator
 
 __all__ = [
@@ -52,11 +49,9 @@ __all__ = [
     "FieldEventKind",
     "CHOPPED_STRAW_CREDIT_KG_HA",
     "COVER_CROP_CREDIT_KG_HA",
-    "HEAVY_SOIL_TYPES",
     "IDEAL_PH",
     "LIME_DUE_INTERVAL_HARVESTS",
     "LIME_HEAVY_DUE_INTERVAL_HARVESTS",
-    "LIME_HEAVY_SHARE_THRESHOLD",
     "LIME_LITERS_PER_HA_PER_STEP",
     "LIME_PH_STEP",
     "NITROGEN_SOURCE_VALUES",
@@ -76,9 +71,6 @@ __all__ = [
     "NitrogenPlanResult",
     "NitrogenTarget",
     "PlannedLayer",
-    "RateRange",
-    "SoilZone",
-    "SoilZones",
     "WeightedSum",
     "YieldCalculator",
 ]

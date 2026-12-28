@@ -107,10 +107,10 @@ class SoilTypes(StrEnum):
     `soil_types` distribution (e.g. a farmland's dominant soil type).
     """
 
-    SANDY_LOAM = "sandy_loam"
     LOAMY_SAND = "loamy_sand"
-    SILTY_CLAY = "silty_clay"
+    SANDY_LOAM = "sandy_loam"
     LOAM = "loam"
+    SILTY_CLAY = "silty_clay"
 
 
 class Difficulty(StrEnum):

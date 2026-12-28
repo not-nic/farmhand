@@ -4,9 +4,8 @@ Python module containing a Nitrogen Calculator to plan a farmland's nitrogen.
 
 from dataclasses import dataclass, field
 
-from src.api.constants import SoilTypes
 from src.api.core.db.models import Crop, Farmland
-from src.api.core.schema.precision_farming.precision_farming import SoilTypeValues
+from src.api.core.schema.precision_farming.precision_farming import Range, SoilTypeValues
 from src.api.services.calculations.game_values import (
     CHOPPED_STRAW_CREDIT_KG_HA,
     COVER_CROP_CREDIT_KG_HA,
@@ -15,7 +14,6 @@ from src.api.services.calculations.game_values import (
     LayerRole,
     NitrogenSource,
 )
-from src.api.services.calculations.soil_zones import RateRange, SoilZones
 
 __all__ = [
     "LayerRole",
@@ -61,7 +59,7 @@ class NitrogenTarget:
     kg: float
     kg_per_ha: float
     main_soil_kg_per_ha: float
-    range: RateRange
+    range: Range
 
 
 @dataclass(frozen=True)
@@ -83,11 +81,11 @@ class NitrogenLayer:
     pass_number: int
     source: NitrogenSource
     kg_per_ha: float
-    kg_per_ha_range: RateRange
+    kg_per_ha_range: Range
     total_kg: float
     kg_per_zone: SoilTypeValues
     liters: float
-    liters_per_ha_range: RateRange
+    liters_per_ha_range: Range
     cost: float
     applied: bool
 
@@ -114,7 +112,7 @@ class NitrogenCalculator:
 
     def __init__(self, crop: Crop, farmland: Farmland) -> None:
         self.crop = crop
-        self.zones = SoilZones.from_field(farmland.field_soil_types, farmland.field_size_ha)
+        self.soil = farmland.soil_composition
 
     @property
     def target_rates(self) -> SoilTypeValues:
@@ -130,7 +128,7 @@ class NitrogenCalculator:
         :param kg_per_zone: (SoilTypeValues) the kg/ha per soil type.
         :return: (float) the main soil type's kg/ha.
         """
-        return self.zones.main_rate(SoilZones.soil_rate(kg_per_zone))
+        return kg_per_zone.get(self.soil.main)
 
     def target(self) -> NitrogenTarget:
         """
@@ -138,14 +136,14 @@ class NitrogenCalculator:
 
         :return: (NitrogenTarget) the computed target.
         """
-        rate = SoilZones.soil_rate(self.target_rates)
-        kg = self.zones.total(rate)
-        kg_per_ha = kg / self.zones.field_ha if self.zones.field_ha else 0.0
+        rates = self.target_rates
+        kg = self.soil.total(rates)
+        kg_per_ha = kg / self.soil.field_size_ha if self.soil.field_size_ha else 0.0
         return NitrogenTarget(
             kg=kg,
             kg_per_ha=kg_per_ha,
-            main_soil_kg_per_ha=self.zones.main_rate(rate),
-            range=self.zones.range_of(rate),
+            main_soil_kg_per_ha=rates.get(self.soil.main),
+            range=self.soil.min_max(rates),
         )
 
     def credits(self, chopped_straw: bool, cover_crop: bool) -> NitrogenCredits:
@@ -178,7 +176,7 @@ class NitrogenCalculator:
         if target.kg <= 0:
             return NitrogenPlanResult(target_kg=0.0, credits=credits)
 
-        to_apply = self._to_apply_per_zone(credits.kg_per_ha)
+        to_apply = self._to_apply_per_soil(credits.kg_per_ha)
         layers = self._build_layers(to_apply, passes)
 
         applied_kg_per_ha = sum(layer.kg_per_ha for layer in layers if layer.applied)
@@ -190,9 +188,9 @@ class NitrogenCalculator:
             in_place_kg_per_ha=credits.kg_per_ha + applied_kg_per_ha,
             nitrogen_targets=SoilTypeValues(
                 **{
-                    zone.soil.value: getattr(self.target_rates, zone.soil.value)
-                    for zone in self.zones.zones
-                    if zone.share > 0
+                    soil.value: getattr(self.target_rates, soil.value)
+                    for soil in self.soil.types
+                    if self.soil.get(soil) > 0
                 }
             ),
         )
@@ -263,16 +261,16 @@ class NitrogenCalculator:
         implied = available - new_top_up_average
         return self.clamp_average(implied, available)
 
-    def _to_apply_per_zone(self, credit_per_ha: float) -> dict[SoilTypes, float]:
-        return {
-            zone.soil: max(0.0, getattr(self.target_rates, zone.soil.value, 0.0) - credit_per_ha)
-            for zone in self.zones.zones
-        }
+    def _to_apply_per_soil(self, credit_per_ha: float) -> SoilTypeValues:
+        targets = self.target_rates
+        return SoilTypeValues(
+            **{soil.value: max(0.0, targets.get(soil) - credit_per_ha) for soil in self.soil.types}
+        )
 
     def _build_layers(
-        self, to_apply: dict[SoilTypes, float], passes: list[NitrogenLayerSpec]
+        self, to_apply: SoilTypeValues, passes: list[NitrogenLayerSpec]
     ) -> list[NitrogenLayer]:
-        remaining = dict(to_apply)
+        remaining = to_apply
         pass_counts: dict[LayerRole, int] = {}
         layers = []
 
@@ -282,12 +280,11 @@ class NitrogenCalculator:
             role = LayerRole.ORGANIC if source_values.organic else LayerRole.TOP_UP
 
             if spec.fixed_kg_per_zone is not None:
-                rates = {
-                    zone.soil: getattr(spec.fixed_kg_per_zone, zone.soil.value, None) or 0.0
-                    for zone in self.zones.zones
-                }
+                rates = SoilTypeValues(
+                    **{soil.value: spec.fixed_kg_per_zone.get(soil) for soil in self.soil.types}
+                )
             elif is_last or not source_values.organic:
-                rates = dict(remaining)
+                rates = remaining
             else:
                 rates = self._organic_rates(remaining, spec.average_kg_per_ha)
 
@@ -295,54 +292,53 @@ class NitrogenCalculator:
             layers.append(
                 self._layer_from_rates(role, pass_counts[role], spec.source, rates, spec.applied)
             )
-            remaining = {
-                soil: max(0.0, remaining[soil] - rates.get(soil, 0.0)) for soil in remaining
-            }
+            remaining = SoilTypeValues(
+                **{
+                    soil.value: max(0.0, remaining.get(soil) - rates.get(soil))
+                    for soil in self.soil.types
+                }
+            )
 
         return layers
 
     def _organic_rates(
-        self, cap: dict[SoilTypes, float], main_soil_override: float | None
-    ) -> dict[SoilTypes, float]:
+        self, cap: SoilTypeValues, main_soil_override: float | None
+    ) -> SoilTypeValues:
         """
         Calculate an organic layer's rate per soil type, filling every soil by the same share as the main one.
 
-        :param cap: (dict[SoilTypes, float]) the most each soil type can take.
+        :param cap: (SoilTypeValues) the most each soil type can take.
         :param main_soil_override: (float | None) the main soil type's entered rate, None to use its default.
-        :return: (dict[SoilTypes, float]) the kg/ha per soil type.
+        :return: (SoilTypeValues) the kg/ha per soil type.
         """
-        main_cap = self.zones.main_rate(SoilZones.mapping_rate(cap))
-        if main_cap <= 0:
-            return dict.fromkeys(cap, 0.0)
-
-        main_kg = main_soil_override
-        if main_kg is None:
-            main_kg = self.zones.main_rate(SoilZones.soil_rate(ORGANIC_DEFAULT_RATE))
-
-        share = min(1.0, main_kg / main_cap)
-        return {soil: rate * share for soil, rate in cap.items()}
+        main_cap = cap.get(self.soil.main)
+        main_kg = (
+            ORGANIC_DEFAULT_RATE.get(self.soil.main)
+            if main_soil_override is None
+            else main_soil_override
+        )
+        share = min(1.0, main_kg / main_cap) if main_cap > 0 else 0.0
+        return SoilTypeValues(**{soil.value: cap.get(soil) * share for soil in self.soil.types})
 
     def _layer_from_rates(
         self,
         role: LayerRole,
         pass_number: int,
         source: NitrogenSource,
-        rates: dict[SoilTypes, float],
+        rates: SoilTypeValues,
         applied: bool,
     ) -> NitrogenLayer:
         source_values = NITROGEN_SOURCE_VALUES[source]
-        rate_fn = SoilZones.mapping_rate(rates)
-
-        total_kg = self.zones.total(rate_fn)
-        kg_per_ha = self.zones.main_rate(rate_fn)
-        kg_per_ha_range = self.zones.range_of(rate_fn)
-        kg_per_zone = SoilTypeValues(**{soil.value: rate for soil, rate in rates.items()})
-
+        total_kg = self.soil.total(rates)
         liters = total_kg / source_values.kg_n_per_liter if source_values.kg_n_per_liter else 0.0
-        liters_rate = SoilZones.mapping_rate(
-            {
-                soil: (rate / source_values.kg_n_per_liter if source_values.kg_n_per_liter else 0.0)
-                for soil, rate in rates.items()
+        liters_per_ha = SoilTypeValues(
+            **{
+                soil.value: (
+                    rates.get(soil) / source_values.kg_n_per_liter
+                    if source_values.kg_n_per_liter
+                    else 0.0
+                )
+                for soil in self.soil.types
             }
         )
 
@@ -350,12 +346,12 @@ class NitrogenCalculator:
             role=role,
             pass_number=pass_number,
             source=source,
-            kg_per_ha=kg_per_ha,
-            kg_per_ha_range=kg_per_ha_range,
+            kg_per_ha=rates.get(self.soil.main),
+            kg_per_ha_range=self.soil.min_max(rates),
             total_kg=total_kg,
-            kg_per_zone=kg_per_zone,
+            kg_per_zone=rates,
             liters=liters,
-            liters_per_ha_range=self.zones.range_of(liters_rate),
+            liters_per_ha_range=self.soil.min_max(liters_per_ha),
             cost=liters * source_values.price_per_liter,
             applied=applied,
         )

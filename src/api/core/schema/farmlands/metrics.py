@@ -4,7 +4,7 @@ Pydantic schema for farmland metrics.
 
 from pydantic import BaseModel
 
-from src.api.core.schema.seasons.planning import Range
+from src.api.core.schema.precision_farming.precision_farming import Range
 
 
 class PotentialYieldModel(BaseModel):

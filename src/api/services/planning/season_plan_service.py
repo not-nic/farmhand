@@ -8,7 +8,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api.constants import FarmTypes, FieldEventKind, SeasonStatus
+from src.api.constants import FieldEventKind, SeasonStatus
 from src.api.core.db.models import Farmland, Season, SeasonFarmland
 from src.api.core.repositories import (
     FarmlandRepository,
@@ -22,7 +22,6 @@ from src.api.core.schema.seasons.planning import (
     FlagResponse,
     LimePlanResponse,
     LimeZoneResponse,
-    Range,
     RotationEntry,
     SeasonPlanResponse,
     SeasonPlanRow,
@@ -36,7 +35,6 @@ from src.api.services.calculations.lime import (
     LimeStatus,
 )
 from src.api.services.calculations.nitrogen import NitrogenPlanResult
-from src.api.services.calculations.soil_zones import SoilZones
 from src.api.services.planning.nitrogen_plan_service import NitrogenPlanService
 
 
@@ -317,7 +315,7 @@ class SeasonPlanService:
         needs_rolling = has_crop and season_farmland.crop.needs_rolling
 
         lime_result = None
-        if season_farmland.farmland.farm.farm_type == FarmTypes.PRECISION_FARMING:
+        if season_farmland.farmland.is_precision_farming:
             season_farmlands = await self.season_farmlands.get_all_for_farmland(
                 season_farmland.farmland_id
             )
@@ -428,7 +426,7 @@ class SeasonPlanService:
         :param season_farmland: (SeasonFarmland) the farmland's season.
         :return: (LimePlanResponse | None) the lime plan, None on a base game farm.
         """
-        if season_farmland.farmland.farm.farm_type != FarmTypes.PRECISION_FARMING:
+        if not season_farmland.farmland.is_precision_farming:
             return None
 
         season_farmlands = await self.season_farmlands.get_all_for_farmland(
@@ -449,8 +447,8 @@ class SeasonPlanService:
 
         return LimePlanResponse(
             status=result.status,
-            ph_drop_range=Range.from_rate_range(result.ph_drop_range),
-            rate_range=Range.from_rate_range(result.rate_range),
+            ph_drop_range=result.ph_drop_range,
+            rate_range=result.rate_range,
             field_total_l=result.field_total_liters,
             cost=result.cost,
             harvests_since_limed=result.harvests_since_limed,
@@ -472,18 +470,17 @@ class SeasonPlanService:
         :return: (list[LimeZoneResponse]) a zone per soil type on the farmland.
         """
         entered = season_farmland.ph or {}
-        ideal_ph = SoilZones.soil_rate(IDEAL_PH)
-        drop_per_harvest = SoilZones.soil_rate(PH_DROP_PER_HARVEST)
+        soil_composition = season_farmland.farmland.soil_composition
         return [
             LimeZoneResponse(
-                soil=zone.soil,
-                share=zone.share,
-                ideal_ph=ideal_ph(zone),
-                ph_drop_per_harvest=drop_per_harvest(zone),
-                ph=entered.get(zone.soil),
-                estimated_ph=ideal_ph(zone) - result.ph_drop_per_zone[zone.soil],
+                soil=soil,
+                share=soil_composition.get(soil) / 100,
+                ideal_ph=IDEAL_PH.get(soil),
+                ph_drop_per_harvest=PH_DROP_PER_HARVEST.get(soil),
+                ph=entered.get(soil),
+                estimated_ph=IDEAL_PH.get(soil) - result.ph_drop_per_soil.get(soil),
             )
-            for zone in LimeCalculator(season_farmland.farmland).zones.zones
+            for soil in soil_composition.types
         ]
 
     async def _build_rotation(self, season: Season, farmland_id: UUID) -> list[RotationEntry]:

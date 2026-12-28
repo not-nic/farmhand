@@ -11,33 +11,10 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.api.constants import CropStatus, FieldEventKind, SeasonStatus, SoilTypes
-from src.api.core.schema.precision_farming.precision_farming import SoilTypeValues
+from src.api.core.schema.precision_farming.precision_farming import Range, SoilTypeValues
 from src.api.services.calculations.flags import FlagKind, FlagState
 from src.api.services.calculations.game_values import LayerRole, NitrogenSource
 from src.api.services.calculations.lime import LimeStatus
-from src.api.services.calculations.soil_zones import RateRange
-
-
-class Range(BaseModel):
-    """
-    A min/max range of a per-hectare or per-litre figure across a
-    farmland's major soil zones.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    min: float
-    max: float
-
-    @classmethod
-    def from_rate_range(cls, rate_range: RateRange) -> Range:
-        """
-        Build a range from a calculator's RateRange.
-
-        :param rate_range: (RateRange) the computed range.
-        :return: (Range) the response range.
-        """
-        return cls(min=rate_range.min, max=rate_range.max)
 
 
 class NitrogenAppliedPayload(BaseModel):
