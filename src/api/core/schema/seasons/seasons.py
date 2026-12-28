@@ -5,9 +5,11 @@ Python module containing Season / SeasonFarmland Request / Response Pydantic Mod
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.api.constants import CropStatus, FarmlandType, SeasonStatus
+from src.api.core.schema.precision_farming.precision_farming import SoilTypeValues
+from src.api.services.calculations.game_values import MAX_PH, MIN_PH
 
 
 class SeasonResponse(BaseModel):
@@ -72,6 +74,17 @@ class SeasonBoardResponse(SeasonResponse):
     cards: list[SeasonFarmlandCardResponse]
 
 
+class PhValues(SoilTypeValues):
+    """
+    Actual pH levels per soil type, within the game's pH range.
+    """
+
+    loamy_sand: float | None = Field(default=None, ge=MIN_PH, le=MAX_PH)
+    sandy_loam: float | None = Field(default=None, ge=MIN_PH, le=MAX_PH)
+    loam: float | None = Field(default=None, ge=MIN_PH, le=MAX_PH)
+    silty_clay: float | None = Field(default=None, ge=MIN_PH, le=MAX_PH)
+
+
 class SeasonFarmlandUpdate(BaseModel):
     """
     Request model for a partial update to a season card. Crops are fruit
@@ -84,6 +97,7 @@ class SeasonFarmlandUpdate(BaseModel):
     notes: str | None = None
     crop_status: CropStatus | None = None
     harvested_at: datetime | None = None
+    ph: PhValues | None = None
 
     @model_validator(mode="after")
     def check_fallow_without_crop(self) -> SeasonFarmlandUpdate:

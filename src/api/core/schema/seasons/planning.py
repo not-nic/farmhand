@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
-from src.api.constants import CropStatus, FieldEventKind, SeasonStatus
+from src.api.constants import CropStatus, FieldEventKind, SeasonStatus, SoilTypes
 from src.api.core.schema.precision_farming.precision_farming import SoilTypeValues
 from src.api.services.calculations.flags import FlagKind, FlagState
 from src.api.services.calculations.game_values import LayerRole, NitrogenSource
@@ -118,6 +118,19 @@ class NitrogenPlanResponse(BaseModel):
     source_options: SourceOptionsResponse
 
 
+class LimeZoneResponse(BaseModel):
+    """
+    Response model for one soil type's pH on a farmland.
+    """
+
+    soil: SoilTypes
+    share: float = Field(ge=0, le=1)
+    ideal_ph: float
+    ph_drop_per_harvest: float
+    ph: float | None = None
+    estimated_ph: float
+
+
 class LimePlanResponse(BaseModel):
     """
     Response model for a farmland's lime estimate for a season.
@@ -132,6 +145,7 @@ class LimePlanResponse(BaseModel):
     next_due_season: int | None
     last_limed_season: int | None = None
     event_id: UUID | None = None
+    zones: list[LimeZoneResponse]
 
 
 class RotationEntry(BaseModel):

@@ -132,6 +132,8 @@ ORGANIC_DEFAULT_RATE = SoilTypeValues(loamy_sand=40, sandy_loam=60, loam=80, sil
 IDEAL_PH = SoilTypeValues(loamy_sand=6.0, sandy_loam=6.5, loam=6.75, silty_clay=7.0)
 PH_DROP_PER_HARVEST = SoilTypeValues(loamy_sand=0.125, sandy_loam=0.125, loam=0.25, silty_clay=0.25)
 
+MIN_PH = 4.5
+MAX_PH = 8.0
 LIME_PH_STEP = 0.125
 LIME_LITERS_PER_HA_PER_STEP = 730.0
 LIME_DUE_INTERVAL_HARVESTS = 3

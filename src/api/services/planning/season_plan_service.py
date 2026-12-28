@@ -21,12 +21,14 @@ from src.api.core.schema.seasons.planning import (
     FarmlandPlanResponse,
     FlagResponse,
     LimePlanResponse,
+    LimeZoneResponse,
     Range,
     RotationEntry,
     SeasonPlanResponse,
     SeasonPlanRow,
 )
 from src.api.services.calculations.flags import Flag, FlagCalculator, FlagKind, FlagState
+from src.api.services.calculations.game_values import IDEAL_PH, PH_DROP_PER_HARVEST
 from src.api.services.calculations.lime import (
     LimeCalculator,
     LimeHistory,
@@ -34,6 +36,7 @@ from src.api.services.calculations.lime import (
     LimeStatus,
 )
 from src.api.services.calculations.nitrogen import NitrogenPlanResult
+from src.api.services.calculations.soil_zones import SoilZones
 from src.api.services.planning.nitrogen_plan_service import NitrogenPlanService
 
 
@@ -454,7 +457,34 @@ class SeasonPlanService:
             next_due_season=due_season,
             last_limed_season=history.limed_season_number,
             event_id=limed_event.id if limed_event else None,
+            zones=self._lime_zones(season_farmland, result),
         )
+
+    @staticmethod
+    def _lime_zones(
+        season_farmland: SeasonFarmland, result: LimePlanResult
+    ) -> list[LimeZoneResponse]:
+        """
+        Build a farmland's pH per soil type, with any pH entered on this season's card.
+
+        :param season_farmland: (SeasonFarmland) the farmland's season.
+        :param result: (LimePlanResult) the lime plan.
+        :return: (list[LimeZoneResponse]) a zone per soil type on the farmland.
+        """
+        entered = season_farmland.ph or {}
+        ideal_ph = SoilZones.soil_rate(IDEAL_PH)
+        drop_per_harvest = SoilZones.soil_rate(PH_DROP_PER_HARVEST)
+        return [
+            LimeZoneResponse(
+                soil=zone.soil,
+                share=zone.share,
+                ideal_ph=ideal_ph(zone),
+                ph_drop_per_harvest=drop_per_harvest(zone),
+                ph=entered.get(zone.soil),
+                estimated_ph=ideal_ph(zone) - result.ph_drop_per_zone[zone.soil],
+            )
+            for zone in LimeCalculator(season_farmland.farmland).zones.zones
+        ]
 
     async def _build_rotation(self, season: Season, farmland_id: UUID) -> list[RotationEntry]:
         """
