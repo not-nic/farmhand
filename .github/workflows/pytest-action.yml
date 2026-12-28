@@ -1,4 +1,4 @@
-name: "Run Pytest & SonarCloud"
+name: "Run Pytest"
 
 on:
   push:
@@ -7,19 +7,15 @@ on:
   pull_request:
 
 jobs:
-  pytest-sonarcloud:
-    name: "Pytest Coverage & SonarCloud Scan"
+  pytest:
+    name: "Pytest Coverage"
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read
-      id-token: write
 
     steps:
       - name: "Checkout code"
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: "Set up uv"
         uses: astral-sh/setup-uv@v6
@@ -32,8 +28,18 @@ jobs:
       - name: "Run Pytest with coverage"
         run: uv run pytest --cov src --cov-report=xml -vv
 
-      - name: "SonarCloud Auth"
-        uses: SonarSource/sonarqube-auth-action@v1
+      - name: "Upload coverage report"
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: coverage.xml
+          if-no-files-found: error
 
-      - name: "SonarCloud Scan"
-        uses: SonarSource/sonarqube-scan-action@v8.5.1
+  sonarcloud:
+    name: "SonarCloud"
+    needs: pytest
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+    uses: ./.github/workflows/sonar-action.yml
