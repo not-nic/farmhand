@@ -223,3 +223,11 @@ class Farmland(SqlAlchemyBase):
         return next(
             (season for season in self.seasons if season.season.status == SeasonStatus.ACTIVE), None
         )
+
+    def get_season(self, number: int) -> SeasonFarmland | None:
+        """
+        Get this farmland's season with a number.
+        :param number: (int) the season's number.
+        :return: (SeasonFarmland | None) the season, None if the farmland isn't in it.
+        """
+        return next((season for season in self.seasons if season.number == number), None)

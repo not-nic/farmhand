@@ -160,5 +160,5 @@ async def get_crop_estimates(
     if not season:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Season not found.")
 
-    outstanding = estimate_service.season_plan.farmland_outstanding_flags(season, farmland)
+    outstanding = estimate_service.flags.get_outstanding(farmland.get_season(season.number))
     return estimate_service.build_estimates(farmland, crop, outstanding)

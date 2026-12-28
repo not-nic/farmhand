@@ -9,7 +9,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.constants import FieldEventKind, SeasonStatus
-from src.api.core.db.models import Farmland, Season, SeasonFarmland
+from src.api.core.db.models import Season, SeasonFarmland
 from src.api.core.repositories import (
     FarmlandRepository,
     SeasonFarmlandEventRepository,
@@ -19,17 +19,15 @@ from src.api.core.repositories import (
 from src.api.core.schema.seasons.planning import (
     FarmlandPlanHeader,
     FarmlandPlanResponse,
-    FlagResponse,
     LimePlanResponse,
     LimeZoneResponse,
     RotationEntry,
     SeasonPlanResponse,
     SeasonPlanRow,
 )
-from src.api.services.calculations.flags import Flag, FlagCalculator, FlagKind, FlagState
 from src.api.services.calculations.game_values import IDEAL_PH, PH_DROP_PER_HARVEST
 from src.api.services.calculations.lime import LimeCalculator, LimePlanResult, LimeStatus
-from src.api.services.calculations.nitrogen import NitrogenPlanResult
+from src.api.services.planning.flag_service import FlagService
 from src.api.services.planning.lime_plan_service import LimePlanService
 from src.api.services.planning.nitrogen_plan_service import NitrogenPlanService
 
@@ -40,15 +38,6 @@ class SeasonPlanService:
     """
 
     ROTATION_DISTANCES = (4, 3, 2, 1, 0)
-    FLAG_EVENT_KINDS: dict[FlagKind, FieldEventKind] = {
-        FlagKind.PLOW: FieldEventKind.PLOWED,
-        FlagKind.COVER_CROP: FieldEventKind.COVER_CROP_SOWN,
-        FlagKind.SOW: FieldEventKind.SOWN,
-        FlagKind.ROLL: FieldEventKind.ROLLED,
-        FlagKind.LIME: FieldEventKind.LIMED,
-        FlagKind.SPRAY: FieldEventKind.SPRAYED,
-        FlagKind.WEED: FieldEventKind.WEEDED,
-    }
 
     def __init__(
         self,
@@ -58,6 +47,7 @@ class SeasonPlanService:
         events: SeasonFarmlandEventRepository,
         nitrogen: NitrogenPlanService,
         lime: LimePlanService,
+        flags: FlagService,
     ) -> None:
         self.seasons = seasons
         self.season_farmlands = season_farmlands
@@ -65,6 +55,7 @@ class SeasonPlanService:
         self.events = events
         self.nitrogen = nitrogen
         self.lime = lime
+        self.flags = flags
 
     @classmethod
     def from_db(cls, db: AsyncSession) -> SeasonPlanService:
@@ -74,13 +65,16 @@ class SeasonPlanService:
         :param db: (AsyncSession) the database session.
         :return: (SeasonPlanService) the service.
         """
+        nitrogen = NitrogenPlanService.from_db(db)
+        lime = LimePlanService()
         return cls(
             SeasonRepository(db),
             SeasonFarmlandRepository(db),
             FarmlandRepository(db),
             SeasonFarmlandEventRepository(db),
-            NitrogenPlanService.from_db(db),
-            LimePlanService(),
+            nitrogen,
+            lime,
+            FlagService(lime, nitrogen),
         )
 
     async def build_season_plan(self, season: Season) -> SeasonPlanResponse:
@@ -185,50 +179,13 @@ class SeasonPlanService:
         if farmland is None:
             raise LookupError(f"Farmland '{farmland_number}' not found.")
 
-        farmland_season = self._season_in(farmland, season)
+        farmland_season = farmland.get_season(season.number)
         if farmland_season is None:
             raise LookupError(
                 f"No season farmland found for farmland '{farmland_number}' in this season."
             )
 
         return farmland_season
-
-    def outstanding_flags(self, season: SeasonFarmland) -> frozenset[FlagKind]:
-        """
-        Get the flags still to do on a farmland's season.
-
-        :param season: (SeasonFarmland) the farmland's season.
-        :return: (frozenset[FlagKind]) the outstanding flags.
-        """
-        flags = self._build_flags(season, self.nitrogen.plan(season), self.lime.plan(season))
-        return frozenset(flag.kind for flag in flags if flag.state == FlagState.REQUIRED)
-
-    def active_outstanding_flags(self, farmland: Farmland) -> frozenset[FlagKind]:
-        """
-        Get the flags still to do on a farmland in the active season.
-
-        :param farmland: (Farmland) the farmland to check.
-        :return: (frozenset[FlagKind]) the outstanding flags, empty with no active season.
-        """
-        active_season = farmland.active_season
-        if active_season is None:
-            return frozenset()
-
-        return self.outstanding_flags(active_season)
-
-    def farmland_outstanding_flags(self, season: Season, farmland: Farmland) -> frozenset[FlagKind]:
-        """
-        Get the flags still to do on a farmland in a season.
-
-        :param season: (Season) the season to check.
-        :param farmland: (Farmland) the farmland to check.
-        :return: (frozenset[FlagKind]) the outstanding flags, empty when the farmland isn't in the season.
-        """
-        farmland_season = self._season_in(farmland, season)
-        if farmland_season is None:
-            return frozenset()
-
-        return self.outstanding_flags(farmland_season)
 
     async def _build_farmland_plan(
         self, season: Season, farmland_season: SeasonFarmland
@@ -259,7 +216,7 @@ class SeasonPlanService:
             rotation=await self._build_rotation(season, farmland_season),
             nitrogen=self.nitrogen.response(farmland_season, nitrogen_result),
             lime=self._lime_response(farmland_season, lime_result),
-            flags=self._build_flags(farmland_season, nitrogen_result, lime_result),
+            flags=self.flags.get_flags(farmland_season),
             notes=farmland_season.notes,
         )
 
@@ -279,55 +236,8 @@ class SeasonPlanService:
             crop_status=season.crop_status,
             fallow=season.fallow,
             cover_crop=season.cover_crop_type,
-            flags=self._build_flags(season, self.nitrogen.plan(season), self.lime.plan(season)),
+            flags=self.flags.get_flags(season),
             can_record=season.can_record,
-        )
-
-    def _build_flags(
-        self,
-        season: SeasonFarmland,
-        nitrogen_result: NitrogenPlanResult | None,
-        lime_result: LimePlanResult | None,
-    ) -> list[FlagResponse]:
-        """
-        Build the flags for a farmland's season.
-
-        :param season: (SeasonFarmland) the farmland's season.
-        :param nitrogen_result: (NitrogenPlanResult | None) the nitrogen plan, None on a base game farm.
-        :param lime_result: (LimePlanResult | None) the lime plan, None on a base game farm.
-        :return: (list[FlagResponse]) the farmland's flags.
-        """
-        previous = season.previous
-        flags = FlagCalculator().build_flags(
-            previous_crop_root_crop=previous is not None and previous.has_root_crop,
-            needs_rolling=season.is_cropped and season.crop.needs_rolling,
-            has_crop=season.is_cropped,
-            recorded_events={event.kind for event in season.events},
-            crop_name=season.crop.name if season.crop else None,
-            lime_result=lime_result,
-            nitrogen=nitrogen_result,
-            organic=season.farmland.organic,
-            has_cover_crop=season.cover_crop_type is not None,
-        )
-        return [self._flag_to_response(flag, season) for flag in flags]
-
-    def _flag_to_response(self, flag: Flag, season: SeasonFarmland) -> FlagResponse:
-        """
-        Convert a flag into its response model.
-
-        :param flag: (Flag) the flag.
-        :param season: (SeasonFarmland) the farmland's season.
-        :return: (FlagResponse) the flag response.
-        """
-        event = None
-        if flag.state == FlagState.DONE:
-            event = season.get_event(self.FLAG_EVENT_KINDS.get(flag.kind))
-
-        return FlagResponse(
-            kind=flag.kind,
-            state=flag.state,
-            reason=flag.reason,
-            event_id=event.id if event else None,
         )
 
     @staticmethod
@@ -346,17 +256,6 @@ class SeasonPlanService:
         raise ValueError(
             f"Waiting for season '{season.number - 1}' to be harvested before work can be recorded."
         )
-
-    @staticmethod
-    def _season_in(farmland: Farmland, season: Season) -> SeasonFarmland | None:
-        """
-        Get a farmland's season within a season.
-
-        :param farmland: (Farmland) the farmland.
-        :param season: (Season) the season to look in.
-        :return: (SeasonFarmland | None) the farmland's season, None if the farmland isn't in it.
-        """
-        return next((other for other in farmland.seasons if other.season_id == season.id), None)
 
     def _lime_response(
         self, season: SeasonFarmland, result: LimePlanResult | None

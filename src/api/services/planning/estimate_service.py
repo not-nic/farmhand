@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api.constants import FertilizerTypes
+from src.api.constants import FertilizerTypes, FlagKind
 from src.api.core.db.models import Crop, Farmland
 from src.api.core.schema.farmlands.metrics import (
     FertilizerUsageModel,
@@ -15,12 +15,12 @@ from src.api.core.schema.farmlands.metrics import (
     SeedUsageModel,
     TargetNitrogenModel,
 )
-from src.api.services.calculations.flags import FlagKind
 from src.api.services.calculations.nitrogen import NitrogenCalculator
 from src.api.services.calculations.seeds import SeedCalculator
 from src.api.services.calculations.yields import YieldCalculator
+from src.api.services.planning.flag_service import FlagService
+from src.api.services.planning.lime_plan_service import LimePlanService
 from src.api.services.planning.nitrogen_plan_service import NitrogenPlanService
-from src.api.services.planning.season_plan_service import SeasonPlanService
 
 
 class EstimateService:
@@ -28,8 +28,8 @@ class EstimateService:
     Service for a crop's yield, seed, fertiliser and income estimates.
     """
 
-    def __init__(self, season_plan: SeasonPlanService, nitrogen_plan: NitrogenPlanService) -> None:
-        self.season_plan = season_plan
+    def __init__(self, flags: FlagService, nitrogen_plan: NitrogenPlanService) -> None:
+        self.flags = flags
         self.nitrogen_plan = nitrogen_plan
 
     @classmethod
@@ -40,7 +40,8 @@ class EstimateService:
         :param db: (AsyncSession) the database session.
         :return: (EstimateService) the service.
         """
-        return cls(SeasonPlanService.from_db(db), NitrogenPlanService.from_db(db))
+        nitrogen = NitrogenPlanService.from_db(db)
+        return cls(FlagService(LimePlanService(), nitrogen), nitrogen)
 
     def build_estimates(
         self,
@@ -57,7 +58,7 @@ class EstimateService:
         :return: (MetricsResponseModel) the estimates.
         """
         if outstanding is None:
-            outstanding = self.season_plan.active_outstanding_flags(farmland)
+            outstanding = self.flags.get_outstanding(farmland.active_season)
 
         seed_plan = SeedCalculator(crop, farmland).build_plan()
         estimated_yield = YieldCalculator.calculate_yield(

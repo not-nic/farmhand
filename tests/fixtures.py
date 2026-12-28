@@ -34,12 +34,6 @@ from src.api.core.repositories import (
 from src.api.core.schema.maps.maps import MapCropModel
 from src.api.core.schema.seasons import NitrogenLayerUpdate, NitrogenPlanUpdate
 from src.api.services.calculations.game_values import LayerRole, NitrogenSource
-from src.api.services.calculations.lime import LimeCalculator, LimePlanResult
-from src.api.services.calculations.nitrogen import (
-    NitrogenCalculator,
-    NitrogenLayerSpec,
-    NitrogenPlanResult,
-)
 from src.api.services.planning import NitrogenPlanService
 from src.api.services.task_board_service import TaskBoardService
 from src.api.services.tasks_service import TaskService
@@ -783,31 +777,57 @@ async def oilseed_radish(farms, farm_crops, db) -> Crop:
 
 
 @pytest.fixture
-def lime_plan(precision_farming_farmland) -> LimePlanResult:
+async def canola(farms, farm_crops, db) -> Crop:
     """
-    Fixture for a lime plan that's due, after three harvests.
-    :param precision_farming_farmland: precision farming farmland fixture.
-    :return: (LimePlanResult) the computed lime plan.
+    Fixture of Canola, a crop that isn't a root crop and needs rolling.
+    :param farms: farms fixture.
+    :param farm_crops: farm_crops fixture.
+    :param db: database session fixture.
+    :return: (Crop) Canola.
     """
-    return LimeCalculator(precision_farming_farmland).build_plan(3, limed_this_season=False)
+    return await CropRepository(db).get_by_fruit_type(farms[0].id, "CANOLA")
 
 
 @pytest.fixture
-def nitrogen_plan(wheat, precision_farming_farmland) -> NitrogenPlanResult:
+async def cropped_seasons(
+    farms, precision_farming_farmland, wheat, canola, db
+) -> list[SeasonFarmland]:
     """
-    Fixture for a nitrogen plan with an organic layer and a top-up layer.
-    :param wheat: wheat fixture.
+    Fixture for four seasons on precision farmland #1: wheat limed in season 1, wheat in season 2, canola in season 3, wheat in season 4.
+    :param farms: farms fixture.
     :param precision_farming_farmland: precision farming farmland fixture.
-    :return: (NitrogenPlanResult) the computed nitrogen plan.
+    :param wheat: wheat fixture.
+    :param canola: canola fixture.
+    :param db: database session fixture.
+    :return: (list[SeasonFarmland]) the four season farmlands, ordered by season number.
     """
-    return NitrogenCalculator(wheat, precision_farming_farmland).build_plan(
-        chopped_straw=False,
-        cover_crop=False,
-        passes=[
-            NitrogenLayerSpec(source=NitrogenSource.SLURRY),
-            NitrogenLayerSpec(source=NitrogenSource.LIQUID_FERTILIZER),
-        ],
-    )
+    season_repository = SeasonRepository(db)
+    season_farmland_repository = SeasonFarmlandRepository(db)
+    event_repository = SeasonFarmlandEventRepository(db)
+
+    season_farmlands = []
+    for number, crop in ((1, wheat), (2, wheat), (3, canola), (4, wheat)):
+        season = await season_repository.create(farm_id=farms[1].id, number=number)
+        season_farmland = (
+            await season_farmland_repository.create_season_cards(
+                season.id, [precision_farming_farmland.id]
+            )
+        )[0]
+        await season_farmland_repository.update(season_farmland, crop_id=crop.id)
+        season_farmlands.append(season_farmland)
+
+    await event_repository.create_event(season_farmlands[0].id, FieldEventKind.LIMED)
+    await event_repository.save()
+
+    for season_farmland in season_farmlands:
+        await season_farmland_repository.refresh(season_farmland, ["events"])
+
+    await FarmlandRepository(db).refresh(precision_farming_farmland, ["seasons"])
+
+    return [
+        await season_farmland_repository.get_by_id(season_farmland.id)
+        for season_farmland in season_farmlands
+    ]
 
 
 @pytest.fixture

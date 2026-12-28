@@ -4,8 +4,7 @@ Python module containing unit tests for the yield calculator.
 
 import pytest
 
-from src.api.constants import Difficulty, FertilizerTypes
-from src.api.services.calculations.flags import FlagKind
+from src.api.constants import Difficulty, FertilizerTypes, FlagKind
 from src.api.services.calculations.game_values import FERTILIZER_PRICE_PER_LITER
 from src.api.services.calculations.yields import YieldCalculator, calculate_fertilizer_usage_by_time
 

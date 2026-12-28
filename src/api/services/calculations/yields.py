@@ -4,11 +4,16 @@ Python module containing a Yield Calculator to estimate a crop's yield and incom
 
 from dataclasses import dataclass
 
-from src.api.constants import FarmTypes, FertilizerStates, FertilizerTypes, SoilTypes
+from src.api.constants import (
+    FarmTypes,
+    FertilizerStates,
+    FertilizerTypes,
+    FlagKind,
+    SoilTypes,
+)
 from src.api.core.db.models import Crop, Farmland
 from src.api.core.logger import logger
 from src.api.core.schema.precision_farming.precision_farming import SoilTypeValues
-from src.api.services.calculations.flags import FlagKind
 from src.api.services.calculations.game_values import (
     FERTILIZER_EFFECT_PERCENT,
     FERTILIZER_PRICE_PER_LITER,

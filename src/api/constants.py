@@ -163,6 +163,32 @@ class FieldEventKind(StrEnum):
     NITROGEN_APPLIED = "nitrogen_applied"
 
 
+class FlagKind(StrEnum):
+    """
+    The kind of flag a season's farmland can show.
+    """
+
+    LIME = "lime"
+    PLOW = "plow"
+    COVER_CROP = "cover_crop"
+    SOW = "sow"
+    ROLL = "roll"
+    SPRAY = "spray"
+    WEED = "weed"
+    ORGANIC_FERTILISER = "organic_fertiliser"
+    MINERAL_FERTILISER = "mineral_fertiliser"
+
+
+class FlagState(StrEnum):
+    """
+    A flag's state: whether the work is needed or has been done.
+    """
+
+    NOT_REQUIRED = "not_required"
+    REQUIRED = "required"
+    DONE = "done"
+
+
 class CropStatus(StrEnum):
     """
     Status of a farmland's crop this season: growing, ready to harvest, or harvested.

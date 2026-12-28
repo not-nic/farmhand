@@ -29,7 +29,7 @@ from src.api.core.schema.seasons import (
     SeasonFarmlandUpdate,
     SeasonMetricsResponse,
 )
-from src.api.services.planning import EstimateService, NitrogenPlanService, SeasonPlanService
+from src.api.services.planning import EstimateService, FlagService
 
 
 class SeasonService:
@@ -43,10 +43,8 @@ class SeasonService:
         self.season_farmland_repository = SeasonFarmlandRepository(db)
         self.farmland_repository = FarmlandRepository(db)
         self.crop_repository = CropRepository(db)
-        self.season_plan_service = SeasonPlanService.from_db(db)
-        self.estimate_service = EstimateService(
-            self.season_plan_service, NitrogenPlanService.from_db(db)
-        )
+        self.estimate_service = EstimateService.from_db(db)
+        self.flag_service = FlagService.from_db(db)
 
     async def get_seasons(self, farm_id: UUID) -> list[Season]:
         """
@@ -484,7 +482,7 @@ class SeasonService:
         )
 
         for card in cropped_cards:
-            outstanding = self.season_plan_service.outstanding_flags(card)
+            outstanding = self.flag_service.get_outstanding(card)
             estimates = self.estimate_service.build_estimates(card.farmland, card.crop, outstanding)
             totals.potential_yield += estimates.estimated_yield.potential_yield
             totals.harvest_value += estimates.estimated_yield.harvest_value

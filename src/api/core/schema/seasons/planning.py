@@ -10,9 +10,15 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.api.constants import CropStatus, FieldEventKind, SeasonStatus, SoilTypes
+from src.api.constants import (
+    CropStatus,
+    FieldEventKind,
+    FlagKind,
+    FlagState,
+    SeasonStatus,
+    SoilTypes,
+)
 from src.api.core.schema.precision_farming.precision_farming import Range, SoilTypeValues
-from src.api.services.calculations.flags import FlagKind, FlagState
 from src.api.services.calculations.game_values import LayerRole, NitrogenSource
 from src.api.services.calculations.lime import LimeStatus
 
