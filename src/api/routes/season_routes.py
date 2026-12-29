@@ -88,7 +88,7 @@ async def get_season_board(
     season_service = SeasonService(db)
     farmland_seasons = await season_service.get_board(season)
     return SeasonBoardResponse(
-        **SeasonResponse.model_validate(season).model_dump(), cards=farmland_seasons
+        **SeasonResponse.model_validate(season).model_dump(), farmlands=farmland_seasons
     )
 
 

@@ -71,7 +71,7 @@ class SeasonBoardResponse(SeasonResponse):
     Response model for a season and its board, i.e. every farmland season for the season.
     """
 
-    cards: list[SeasonFarmlandResponse]
+    farmlands: list[SeasonFarmlandResponse]
 
 
 class PhValues(SoilTypeValues):

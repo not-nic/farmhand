@@ -120,11 +120,11 @@ class TestSeasonRoutes:
 
         assert result.status_code == status.HTTP_200_OK
         assert result.json()["number"] == 1
-        assert len(result.json()["cards"]) == len(farmland_seasons)
+        assert len(result.json()["farmlands"]) == len(farmland_seasons)
 
         farmland_season_json = next(
             farmland_season
-            for farmland_season in result.json()["cards"]
+            for farmland_season in result.json()["farmlands"]
             if farmland_season["farmland_number"] == 1
         )
         assert farmland_season_json["crop"] is None
@@ -653,7 +653,7 @@ class TestSeasonRoutes:
         result = client.post(self.season_url(farm_id=farms[0].id))
         board = client.get(self.season_url(farm_id=farms[0].id, number=result.json()["number"]))
         farmland_numbers = {
-            farmland_season["farmland_number"] for farmland_season in board.json()["cards"]
+            farmland_season["farmland_number"] for farmland_season in board.json()["farmlands"]
         }
 
         assert base_game_farmlands[1].number not in farmland_numbers
@@ -679,7 +679,7 @@ class TestSeasonRoutes:
 
         board = client.get(self.season_url(farm_id=farms[0].id, number=planned_number))
         farmland_numbers = {
-            farmland_season["farmland_number"] for farmland_season in board.json()["cards"]
+            farmland_season["farmland_number"] for farmland_season in board.json()["farmlands"]
         }
 
         assert base_game_farmlands[1].number not in farmland_numbers
