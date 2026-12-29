@@ -10,47 +10,29 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.api.constants import CropStatus, FieldEventKind, SeasonStatus, SoilTypes
-from src.api.core.schema.precision_farming.precision_farming import SoilTypeValues
-from src.api.services.calculations.flags import FlagKind, FlagState
-from src.api.services.calculations.game_values import LayerRole, NitrogenSource
+from src.api.constants import (
+    CropStatus,
+    FieldEventKind,
+    FlagKind,
+    FlagState,
+    NitrogenSource,
+    SeasonStatus,
+    SoilTypes,
+)
+from src.api.core.schema.precision_farming.precision_farming import Range, SoilTypeValues
 from src.api.services.calculations.lime import LimeStatus
-from src.api.services.calculations.soil_zones import RateRange
-
-
-class Range(BaseModel):
-    """
-    A min/max range of a per-hectare or per-litre figure across a
-    farmland's major soil zones.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    min: float
-    max: float
-
-    @classmethod
-    def from_rate_range(cls, rate_range: RateRange) -> Range:
-        """
-        Build a range from a calculator's RateRange.
-
-        :param rate_range: (RateRange) the computed range.
-        :return: (Range) the response range.
-        """
-        return cls(min=rate_range.min, max=rate_range.max)
 
 
 class NitrogenAppliedPayload(BaseModel):
     """
-    Payload stored on a 'nitrogen_applied' event: the layer's computed
-    per-zone amount at the moment it was marked applied.
+    The amounts a nitrogen pass spread, stored on its event under the original key names.
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
-    layer_id: UUID
+    pass_id: UUID = Field(alias="layer_id")
     source: NitrogenSource
-    kg_per_zone: SoilTypeValues
+    kg_per_soil: SoilTypeValues = Field(alias="kg_per_zone")
     total_kg: float
 
 
@@ -65,17 +47,6 @@ class FlagResponse(BaseModel):
     event_id: UUID | None = None
 
 
-class SourceOptionsResponse(BaseModel):
-    """
-    Response model for a nitrogen plan's available layer sources: organic
-    sources for the organic layer(s), and top-up sources for the top-up
-    layer, which are organic-only on an organic farmland.
-    """
-
-    organic: list[NitrogenSource]
-    top_up: list[NitrogenSource]
-
-
 class NitrogenCreditsResponse(BaseModel):
     """
     Response model for a nitrogen plan's soil credits.
@@ -86,13 +57,12 @@ class NitrogenCreditsResponse(BaseModel):
     kg_per_ha: float
 
 
-class NitrogenLayerResponse(BaseModel):
+class NitrogenPassResponse(BaseModel):
     """
-    Response model for one computed layer of a nitrogen plan.
+    Response model for one computed pass of a nitrogen plan.
     """
 
     id: UUID | None = None
-    role: LayerRole
     pass_number: int
     source: NitrogenSource
     kg_per_ha: float
@@ -111,11 +81,11 @@ class NitrogenPlanResponse(BaseModel):
 
     no_nitrogen_needed: bool
     credits: NitrogenCreditsResponse
-    layers: list[NitrogenLayerResponse]
+    passes: list[NitrogenPassResponse]
     target_kg_per_ha: float
     in_place_kg_per_ha: float
     nitrogen_targets: SoilTypeValues
-    source_options: SourceOptionsResponse
+    source_options: list[NitrogenSource]
 
 
 class LimeZoneResponse(BaseModel):
@@ -214,18 +184,16 @@ class SeasonPlanResponse(BaseModel):
     rows: list[SeasonPlanRow]
 
 
-class NitrogenLayerUpdate(BaseModel):
+class NitrogenPassUpdate(BaseModel):
     """
-    Request model for one layer of a nitrogen plan update. 'id' identifies
-    an existing stored layer; omit it for a new layer.
+    Request model for one pass of a nitrogen plan update, with no rate to use the default or finish the rest.
     """
 
     model_config = ConfigDict(extra="forbid")
 
     id: UUID | None = None
-    role: LayerRole
     source: NitrogenSource
-    kg_per_ha: float | None = None
+    kg_per_ha: float | None = Field(default=None, ge=0)
 
 
 class NitrogenPlanUpdate(BaseModel):
@@ -236,20 +204,16 @@ class NitrogenPlanUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     chopped_straw: bool | None = None
-    layers: list[NitrogenLayerUpdate]
+    passes: list[NitrogenPassUpdate]
 
 
 class EventCreateRequest(BaseModel):
     """
-    Request model for recording a field event against a farmland's season.
-    For a 'nitrogen_applied' event, either 'layer_id' or 'pass_number'
-    identifies the layer to apply; 'pass_number' is used to apply a
-    default layer that hasn't been saved yet (the season farmland has no
-    stored layers), by its position among the default passes.
+    Request model for recording a field event, with a pass id or position when it's a nitrogen pass.
     """
 
     model_config = ConfigDict(extra="forbid")
 
     kind: FieldEventKind
-    layer_id: UUID | None = None
+    pass_id: UUID | None = None
     pass_number: int | None = None

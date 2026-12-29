@@ -3,31 +3,9 @@ Python module containing static Farming Simulator game values.
 """
 
 from dataclasses import dataclass
-from enum import StrEnum
 
-from src.api.constants import FertilizerStates, FertilizerTypes, SoilTypes
+from src.api.constants import FertilizerStates, FertilizerTypes, NitrogenSource, SoilTypes
 from src.api.core.schema.precision_farming.precision_farming import SoilTypeValues
-
-
-class LayerRole(StrEnum):
-    """
-    The role a nitrogen layer plays: organic or top-up.
-    """
-
-    ORGANIC = "organic"
-    TOP_UP = "top_up"
-
-
-class NitrogenSource(StrEnum):
-    """
-    Sources of nitrogen in Farming Simulator (Organic vs Artificial).
-    """
-
-    SLURRY = "slurry"
-    MANURE = "manure"
-    DIGESTATE = "digestate"
-    LIQUID_FERTILIZER = "liquid_fertilizer"
-    SOLID_FERTILIZER = "solid_fertilizer"
 
 
 @dataclass(frozen=True)
@@ -38,7 +16,6 @@ class NitrogenSourceValues:
 
     kg_n_per_kg: float
     kg_per_liter: float
-    organic: bool
     price_per_liter: float
 
     @property
@@ -85,6 +62,11 @@ PH_BONUS_THRESHOLDS: dict[SoilTypes, tuple[tuple[float, int], ...]] = {
     SoilTypes.LOAMY_SAND: ((6.000, 15), (5.750, 10), (5.500, 5)),
 }
 
+# The pH bonus percent at each soil type's ideal pH.
+FULL_PH_BONUS_PERCENT = SoilTypeValues(
+    **{soil.value: thresholds[0][1] for soil, thresholds in PH_BONUS_THRESHOLDS.items()}
+)
+
 # Fertiliser state percentage increases to yield.
 FERTILIZER_EFFECT_PERCENT: dict[FertilizerStates, float] = {
     FertilizerStates.ZER0_PERCENT: 0,
@@ -95,24 +77,22 @@ FERTILIZER_EFFECT_PERCENT: dict[FertilizerStates, float] = {
 
 NITROGEN_SOURCE_VALUES: dict[NitrogenSource, NitrogenSourceValues] = {
     NitrogenSource.SLURRY: NitrogenSourceValues(
-        kg_n_per_kg=0.004, kg_per_liter=0.90, organic=True, price_per_liter=0.0
+        kg_n_per_kg=0.004, kg_per_liter=0.90, price_per_liter=0.0
     ),
     NitrogenSource.DIGESTATE: NitrogenSourceValues(
-        kg_n_per_kg=0.0055, kg_per_liter=0.90, organic=True, price_per_liter=0.0
+        kg_n_per_kg=0.0055, kg_per_liter=0.90, price_per_liter=0.0
     ),
     NitrogenSource.MANURE: NitrogenSourceValues(
-        kg_n_per_kg=0.007, kg_per_liter=0.70, organic=True, price_per_liter=0.0
+        kg_n_per_kg=0.007, kg_per_liter=0.70, price_per_liter=0.0
     ),
     NitrogenSource.LIQUID_FERTILIZER: NitrogenSourceValues(
         kg_n_per_kg=0.39,
         kg_per_liter=1.00,
-        organic=False,
         price_per_liter=FERTILIZER_PRICE_PER_LITER[FertilizerTypes.LIQUID],
     ),
     NitrogenSource.SOLID_FERTILIZER: NitrogenSourceValues(
         kg_n_per_kg=0.27,
         kg_per_liter=0.80,
-        organic=False,
         price_per_liter=FERTILIZER_PRICE_PER_LITER[FertilizerTypes.SOLID],
     ),
 }
@@ -138,8 +118,6 @@ LIME_PH_STEP = 0.125
 LIME_LITERS_PER_HA_PER_STEP = 730.0
 LIME_DUE_INTERVAL_HARVESTS = 3
 LIME_HEAVY_DUE_INTERVAL_HARVESTS = 2
-LIME_HEAVY_SHARE_THRESHOLD = 0.5
-HEAVY_SOIL_TYPES = frozenset({SoilTypes.LOAM, SoilTypes.SILTY_CLAY})
 
 CHOPPED_STRAW_CREDIT_KG_HA = 25.0
 COVER_CROP_CREDIT_KG_HA = 25.0

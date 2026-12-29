@@ -107,10 +107,10 @@ class SoilTypes(StrEnum):
     `soil_types` distribution (e.g. a farmland's dominant soil type).
     """
 
-    SANDY_LOAM = "sandy_loam"
     LOAMY_SAND = "loamy_sand"
-    SILTY_CLAY = "silty_clay"
+    SANDY_LOAM = "sandy_loam"
     LOAM = "loam"
+    SILTY_CLAY = "silty_clay"
 
 
 class Difficulty(StrEnum):
@@ -146,11 +146,28 @@ class FertilizerTypes(StrEnum):
     DIGESTATE = "digestate"
 
 
+class NitrogenSource(StrEnum):
+    """
+    Sources of nitrogen in Farming Simulator: organic (slurry, manure, digestate) or mineral fertiliser.
+    """
+
+    SLURRY = "slurry"
+    MANURE = "manure"
+    DIGESTATE = "digestate"
+    LIQUID_FERTILIZER = "liquid_fertilizer"
+    SOLID_FERTILIZER = "solid_fertilizer"
+
+    @property
+    def is_organic(self) -> bool:
+        """
+        :return: (bool) if the source is slurry, manure or digestate rather than a mineral fertiliser.
+        """
+        return self in (NitrogenSource.SLURRY, NitrogenSource.MANURE, NitrogenSource.DIGESTATE)
+
+
 class FieldEventKind(StrEnum):
     """
-    Kinds of recorded field event against a farmland's season: a toggled flag
-    (plowed, cover crop sown, sown, rolled, limed, sprayed, weeded), or a
-    nitrogen plan layer marked applied.
+    Kinds of field event recorded against a farmland's season.
     """
 
     PLOWED = "plowed"
@@ -161,6 +178,32 @@ class FieldEventKind(StrEnum):
     SPRAYED = "sprayed"
     WEEDED = "weeded"
     NITROGEN_APPLIED = "nitrogen_applied"
+
+
+class FlagKind(StrEnum):
+    """
+    The kind of flag a season's farmland can show.
+    """
+
+    LIME = "lime"
+    PLOW = "plow"
+    COVER_CROP = "cover_crop"
+    SOW = "sow"
+    ROLL = "roll"
+    SPRAY = "spray"
+    WEED = "weed"
+    ORGANIC_FERTILISER = "organic_fertiliser"
+    MINERAL_FERTILISER = "mineral_fertiliser"
+
+
+class FlagState(StrEnum):
+    """
+    A flag's state: whether the work is needed or has been done.
+    """
+
+    NOT_REQUIRED = "not_required"
+    REQUIRED = "required"
+    DONE = "done"
 
 
 class CropStatus(StrEnum):

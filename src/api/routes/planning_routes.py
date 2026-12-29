@@ -100,14 +100,14 @@ async def update_nitrogen_plan(
 ) -> NitrogenPlanResponse:
     """
     Update a farmland's nitrogen plan for a season.
-    :param number: the number of the season
-    :param farmland_number: the number of the farmland
-    :param db: database session dependency
-    :param season: the season the plan belongs to
-    :param nitrogen_update: the nitrogen plan update request
+
+    :param number: (int) the number of the season.
+    :param farmland_number: (int) the number of the farmland.
+    :param db: (SessionDep) the database session dependency.
+    :param season: (CurrentSeason) the season the plan belongs to.
+    :param nitrogen_update: (NitrogenPlanUpdate) the nitrogen plan update request.
     :return: (NitrogenPlanResponse) the recomputed nitrogen plan.
-    :raises: HTTPException 404 if the farmland or its season doesn't exist, 422
-        if the layers are invalid for the farm, 409 if a layer is applied.
+    :raises: HTTPException 404 if the farmland's season doesn't exist, 409 if a spread pass would change, 422 if a pass is invalid.
     """
     try:
         season_farmland = await SeasonPlanService.from_db(db).get_season_farmland(
@@ -135,23 +135,22 @@ async def create_season_farmland_event(
     event_request: EventCreateRequest,
 ) -> FarmlandPlanResponse:
     """
-    Record a field event against a farmland's season: a plowed, limed, or
-    sprayed toggle, or a nitrogen layer marked applied.
-    :param number: the number of the season
-    :param farmland_number: the number of the farmland
-    :param db: database session dependency
-    :param season: the season the event is recorded in
-    :param event_request: the event to record
-    :return: (FarmlandPlanResponse) the farmland's drawer, refreshed.
-    :raises: HTTPException 404 if the farmland, its season, or the layer
-        doesn't exist, 409 if the event is already recorded or the farmland can't record work.
+    Record a field event against a farmland's season.
+
+    :param number: (int) the number of the season.
+    :param farmland_number: (int) the number of the farmland.
+    :param db: (SessionDep) the database session dependency.
+    :param season: (CurrentSeason) the season the event is recorded in.
+    :param event_request: (EventCreateRequest) the event to record.
+    :return: (FarmlandPlanResponse) the farmland's refreshed plan.
+    :raises: HTTPException 404 if the farmland's season or the pass doesn't exist, 409 if the event can't be recorded.
     """
     try:
         return await SeasonPlanService.from_db(db).create_event(
             season,
             farmland_number,
             event_request.kind,
-            event_request.layer_id,
+            event_request.pass_id,
             event_request.pass_number,
         )
     except LookupError as exc:
@@ -173,15 +172,15 @@ async def delete_season_farmland_event(
     season: CurrentSeason,
 ) -> FarmlandPlanResponse:
     """
-    Delete a recorded field event, undoing the flag or applied layer it set.
-    :param number: the number of the season
-    :param farmland_number: the number of the farmland
-    :param event_id: the id of the event to delete
-    :param db: database session dependency
-    :param season: the season the event is recorded in
-    :return: (FarmlandPlanResponse) the farmland's drawer, refreshed.
-    :raises: HTTPException 404 if the farmland, its season or the event
-        doesn't exist, 409 if the farmland can't record work.
+    Delete a recorded field event, undoing the flag or spread pass it set.
+
+    :param number: (int) the number of the season.
+    :param farmland_number: (int) the number of the farmland.
+    :param event_id: (UUID) the id of the event to delete.
+    :param db: (SessionDep) the database session dependency.
+    :param season: (CurrentSeason) the season the event is recorded in.
+    :return: (FarmlandPlanResponse) the farmland's refreshed plan.
+    :raises: HTTPException 404 if the farmland's season or the event doesn't exist, 409 if the farmland can't record work.
     """
     try:
         return await SeasonPlanService.from_db(db).delete_event(season, farmland_number, event_id)

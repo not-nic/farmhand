@@ -13,33 +13,27 @@ from src.api.constants import (
     FarmTypes,
     FertilizerStates,
     FieldEventKind,
+    NitrogenSource,
     SeasonStatus,
     TaskBoardKind,
 )
 from src.api.core.db.models.crops import Crop
 from src.api.core.db.models.farmlands import BaseGameFarmlandState, Farmland
 from src.api.core.db.models.farms import Farm
-from src.api.core.db.models.seasons import NitrogenLayer, Season, SeasonFarmland
+from src.api.core.db.models.seasons import NitrogenPass, Season, SeasonFarmland
 from src.api.core.db.models.tasks import TaskBoard
 from src.api.core.repositories import (
     CropRepository,
     FarmlandRepository,
     FarmRepository,
-    NitrogenLayerRepository,
+    NitrogenPassRepository,
     Repository,
     SeasonFarmlandEventRepository,
     SeasonFarmlandRepository,
     SeasonRepository,
 )
 from src.api.core.schema.maps.maps import MapCropModel
-from src.api.core.schema.seasons import NitrogenLayerUpdate, NitrogenPlanUpdate
-from src.api.services.calculations.game_values import LayerRole, NitrogenSource
-from src.api.services.calculations.lime import LimeCalculator, LimePlanResult
-from src.api.services.calculations.nitrogen import (
-    NitrogenCalculator,
-    NitrogenLayerSpec,
-    NitrogenPlanResult,
-)
+from src.api.core.schema.seasons import NitrogenPassUpdate, NitrogenPlanUpdate
 from src.api.services.planning import NitrogenPlanService
 from src.api.services.task_board_service import TaskBoardService
 from src.api.services.tasks_service import TaskService
@@ -569,8 +563,8 @@ async def organic_farmland(precision_farming_farmland, db) -> Farmland:
 @pytest.fixture
 async def active_season(farms, base_game_farmlands, db) -> Season:
     """
-    Fixture for an active season (number 1) on the base game farm, with cards
-    for its owned farmlands (numbers 1 and 2; number 3 is unowned and has no card).
+    Fixture for an active season (number 1) on the base game farm, with farmland seasons
+    for its owned farmlands (numbers 1 and 2; number 3 is unowned and has no farmland season).
     :param farms: farms fixture.
     :param base_game_farmlands: base game farmlands fixture.
     :param db: database session fixture.
@@ -587,7 +581,7 @@ async def active_season(farms, base_game_farmlands, db) -> Season:
     )
 
     owned_ids = [farmland.id for farmland in base_game_farmlands if farmland.owned]
-    await season_farmland_repository.create_season_cards(season.id, owned_ids)
+    await season_farmland_repository.create_for_farmlands(season.id, owned_ids)
     await season_farmland_repository.save()
 
     return season
@@ -614,10 +608,25 @@ async def precision_farming_season(farms, precision_farming_farmlands, db) -> Se
     )
 
     owned_ids = [farmland.id for farmland in precision_farming_farmlands if farmland.owned]
-    await season_farmland_repository.create_season_cards(season.id, owned_ids)
+    await season_farmland_repository.create_for_farmlands(season.id, owned_ids)
     await season_farmland_repository.save()
 
     return season
+
+
+@pytest.fixture
+async def farmland_in_active_season(
+    precision_farming_season, precision_farming_farmland, db
+) -> Farmland:
+    """
+    Fixture for precision farming farmland #1 with its seasons loaded, in the active season.
+    :param precision_farming_season: active precision farming season fixture.
+    :param precision_farming_farmland: precision farming farmland fixture.
+    :param db: database session fixture.
+    :return: (Farmland) the farmland, with its seasons loaded.
+    """
+    await FarmlandRepository(db).refresh(precision_farming_farmland, ["seasons"])
+    return precision_farming_farmland
 
 
 @pytest.fixture
@@ -642,7 +651,7 @@ async def planned_seasons(
         season = await season_repository.create(
             farm_id=farms[1].id, number=number, status=SeasonStatus.PLANNED
         )
-        await season_farmland_repository.create_season_cards(season.id, owned_ids)
+        await season_farmland_repository.create_for_farmlands(season.id, owned_ids)
         seasons.append(season)
     await season_farmland_repository.save()
 
@@ -650,12 +659,12 @@ async def planned_seasons(
 
 
 @pytest.fixture
-async def season_cards(active_season, db) -> list[SeasonFarmland]:
+async def farmland_seasons(active_season, db) -> list[SeasonFarmland]:
     """
-    Fixture for the season farmland 'cards' on the active season's board.
+    Fixture for the farmland seasons on the active season's board.
     :param active_season: active season fixture.
     :param db: database session fixture.
-    :return: a list of cards.
+    :return: a list of farmland seasons.
     """
     return await SeasonFarmlandRepository(db).get_all_for_season(active_season.id)
 
@@ -768,31 +777,57 @@ async def oilseed_radish(farms, farm_crops, db) -> Crop:
 
 
 @pytest.fixture
-def lime_plan(precision_farming_farmland) -> LimePlanResult:
+async def canola(farms, farm_crops, db) -> Crop:
     """
-    Fixture for a lime plan that's due, after three harvests.
-    :param precision_farming_farmland: precision farming farmland fixture.
-    :return: (LimePlanResult) the computed lime plan.
+    Fixture of Canola, a crop that isn't a root crop and needs rolling.
+    :param farms: farms fixture.
+    :param farm_crops: farm_crops fixture.
+    :param db: database session fixture.
+    :return: (Crop) Canola.
     """
-    return LimeCalculator(precision_farming_farmland).build_plan(3, limed_this_season=False)
+    return await CropRepository(db).get_by_fruit_type(farms[0].id, "CANOLA")
 
 
 @pytest.fixture
-def nitrogen_plan(wheat, precision_farming_farmland) -> NitrogenPlanResult:
+async def cropped_seasons(
+    farms, precision_farming_farmland, wheat, canola, db
+) -> list[SeasonFarmland]:
     """
-    Fixture for a nitrogen plan with an organic layer and a top-up layer.
-    :param wheat: wheat fixture.
+    Fixture for four seasons on precision farmland #1: wheat limed in season 1, wheat in season 2, canola in season 3, wheat in season 4.
+    :param farms: farms fixture.
     :param precision_farming_farmland: precision farming farmland fixture.
-    :return: (NitrogenPlanResult) the computed nitrogen plan.
+    :param wheat: wheat fixture.
+    :param canola: canola fixture.
+    :param db: database session fixture.
+    :return: (list[SeasonFarmland]) the four season farmlands, ordered by season number.
     """
-    return NitrogenCalculator(wheat, precision_farming_farmland).build_plan(
-        chopped_straw=False,
-        cover_crop=False,
-        passes=[
-            NitrogenLayerSpec(source=NitrogenSource.SLURRY),
-            NitrogenLayerSpec(source=NitrogenSource.LIQUID_FERTILIZER),
-        ],
-    )
+    season_repository = SeasonRepository(db)
+    season_farmland_repository = SeasonFarmlandRepository(db)
+    event_repository = SeasonFarmlandEventRepository(db)
+
+    season_farmlands = []
+    for number, crop in ((1, wheat), (2, wheat), (3, canola), (4, wheat)):
+        season = await season_repository.create(farm_id=farms[1].id, number=number)
+        season_farmland = (
+            await season_farmland_repository.create_for_farmlands(
+                season.id, [precision_farming_farmland.id]
+            )
+        )[0]
+        await season_farmland_repository.update(season_farmland, crop_id=crop.id)
+        season_farmlands.append(season_farmland)
+
+    await event_repository.create_event(season_farmlands[0].id, FieldEventKind.LIMED)
+    await event_repository.save()
+
+    for season_farmland in season_farmlands:
+        await season_farmland_repository.refresh(season_farmland, ["events"])
+
+    await FarmlandRepository(db).refresh(precision_farming_farmland, ["seasons"])
+
+    return [
+        await season_farmland_repository.get_by_id(season_farmland.id)
+        for season_farmland in season_farmlands
+    ]
 
 
 @pytest.fixture
@@ -818,7 +853,9 @@ async def limed_season_farmlands(farms, base_game_farmland, wheat, db) -> list[S
     ):
         season = await season_repository.create(farm_id=farms[0].id, number=number)
         season_farmland = (
-            await season_farmland_repository.create_season_cards(season.id, [base_game_farmland.id])
+            await season_farmland_repository.create_for_farmlands(
+                season.id, [base_game_farmland.id]
+            )
         )[0]
         await season_farmland_repository.update(season_farmland, crop_id=crop_id, fallow=fallow)
         season_farmlands.append(season_farmland)
@@ -829,6 +866,8 @@ async def limed_season_farmlands(farms, base_game_farmland, wheat, db) -> list[S
     for season_farmland in season_farmlands:
         await season_farmland_repository.refresh(season_farmland, ["events"])
 
+    await FarmlandRepository(db).refresh(base_game_farmland, ["seasons"])
+
     return [
         await season_farmland_repository.get_by_id(season_farmland.id)
         for season_farmland in season_farmlands
@@ -836,17 +875,17 @@ async def limed_season_farmlands(farms, base_game_farmland, wheat, db) -> list[S
 
 
 @pytest.fixture
-async def applied_organic_layer(
+async def applied_organic_pass(
     precision_farming_season, precision_farming_farmland, precision_farming_wheat, db
-) -> NitrogenLayer:
+) -> NitrogenPass:
     """
-    Fixture for farmland #1's nitrogen plan (manure organic, liquid fertiliser top-up)
-    with the organic layer applied, built through the real nitrogen plan service.
+    Fixture for farmland #1's nitrogen plan (manure, then liquid fertiliser) with the
+    manure pass applied, built through the real nitrogen plan service.
     :param precision_farming_season: active precision farming season fixture.
     :param precision_farming_farmland: precision farming farmland fixture.
     :param precision_farming_wheat: precision farming wheat fixture.
     :param db: database session fixture.
-    :return: (NitrogenLayer) the applied organic layer.
+    :return: (NitrogenPass) the applied manure pass.
     """
     season_farmland_repository = SeasonFarmlandRepository(db)
     season_farmland = await season_farmland_repository.get_by_season_and_farmland(
@@ -858,17 +897,17 @@ async def applied_organic_layer(
     await nitrogen_service.update(
         season_farmland,
         NitrogenPlanUpdate(
-            layers=[
-                NitrogenLayerUpdate(role=LayerRole.ORGANIC, source=NitrogenSource.MANURE),
-                NitrogenLayerUpdate(role=LayerRole.TOP_UP, source=NitrogenSource.LIQUID_FERTILIZER),
+            passes=[
+                NitrogenPassUpdate(source=NitrogenSource.MANURE),
+                NitrogenPassUpdate(source=NitrogenSource.LIQUID_FERTILIZER),
             ]
         ),
     )
 
-    organic_layer = (
-        await NitrogenLayerRepository(db).get_all_for_season_farmland(season_farmland.id)
+    manure_pass = (
+        await NitrogenPassRepository(db).get_all_for_season_farmland(season_farmland.id)
     )[0]
-    await nitrogen_service.apply_layer(season_farmland, organic_layer.id, None)
+    await nitrogen_service.apply_pass(season_farmland, manure_pass.id, None)
     await SeasonFarmlandEventRepository(db).save()
 
-    return organic_layer
+    return manure_pass

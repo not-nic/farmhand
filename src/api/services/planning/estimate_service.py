@@ -6,8 +6,7 @@ from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api.constants import FarmTypes, FertilizerTypes
-from src.api.core.db.models import Crop, Farmland
+from src.api.core.db.models import Crop, Farmland, SeasonFarmland
 from src.api.core.schema.farmlands.metrics import (
     FertilizerUsageModel,
     MetricsResponseModel,
@@ -15,13 +14,16 @@ from src.api.core.schema.farmlands.metrics import (
     SeedUsageModel,
     TargetNitrogenModel,
 )
-from src.api.core.schema.seasons.planning import Range
-from src.api.services.calculations.flags import FlagKind
+from src.api.services.calculations.fertilizer import (
+    calculate_fertilizer_cost,
+    calculate_fertilizer_usage,
+)
 from src.api.services.calculations.nitrogen import NitrogenCalculator
 from src.api.services.calculations.seeds import SeedCalculator
 from src.api.services.calculations.yields import YieldCalculator
+from src.api.services.planning.flag_service import FlagService
+from src.api.services.planning.lime_plan_service import LimePlanService
 from src.api.services.planning.nitrogen_plan_service import NitrogenPlanService
-from src.api.services.planning.season_plan_service import SeasonPlanService
 
 
 class EstimateService:
@@ -29,8 +31,8 @@ class EstimateService:
     Service for a crop's yield, seed, fertiliser and income estimates.
     """
 
-    def __init__(self, season_plan: SeasonPlanService, nitrogen_plan: NitrogenPlanService) -> None:
-        self.season_plan = season_plan
+    def __init__(self, flags: FlagService, nitrogen_plan: NitrogenPlanService) -> None:
+        self.flags = flags
         self.nitrogen_plan = nitrogen_plan
 
     @classmethod
@@ -41,41 +43,39 @@ class EstimateService:
         :param db: (AsyncSession) the database session.
         :return: (EstimateService) the service.
         """
-        return cls(SeasonPlanService.from_db(db), NitrogenPlanService.from_db(db))
+        nitrogen = NitrogenPlanService.from_db(db)
+        return cls(FlagService(LimePlanService(), nitrogen), nitrogen)
 
-    async def build_estimates(
+    def build_estimates(
         self,
         farmland: Farmland,
         crop: Crop,
-        outstanding: frozenset[FlagKind] | None = None,
+        season: SeasonFarmland | None,
     ) -> MetricsResponseModel:
         """
         Build the yield, seed, fertiliser and income estimates for a crop on a farmland.
 
         :param farmland: (Farmland) the farmland to estimate for.
         :param crop: (Crop) the crop to estimate for.
-        :param outstanding: (frozenset[FlagKind] | None) flags still to do, taken from the active season when None.
+        :param season: (SeasonFarmland | None) the farmland's season to estimate for, None for defaults.
         :return: (MetricsResponseModel) the estimates.
         """
-        if outstanding is None:
-            outstanding = await self.season_plan.active_outstanding_flags(farmland)
-
+        outstanding = self.flags.get_outstanding(season)
         seed_plan = SeedCalculator(crop, farmland).build_plan()
-        estimated_yield = YieldCalculator.calculate_yield(
-            farmland, crop, outstanding, seed_plan.yield_factor_by_soil
+        yield_calculator = YieldCalculator(crop, farmland)
+        estimated_yield = yield_calculator.calculate_yield(
+            outstanding, seed_plan.yield_factor_by_soil
         )
-        harvest_value = YieldCalculator.estimate_harvest_value(farmland, estimated_yield, crop)
+        harvest_value = yield_calculator.estimate_harvest_value(estimated_yield)
 
-        is_precision_farming = farmland.farm.farm_type == FarmTypes.PRECISION_FARMING
+        is_precision_farming = farmland.is_precision_farming
         if is_precision_farming:
-            top_up = await self.nitrogen_plan.top_up_estimate(farmland, crop)
-            fertilizer_usage = top_up.liters if top_up else 0.0
-            fertilizer_costs = top_up.cost if top_up else 0.0
+            mineral_passes = self.nitrogen_plan.mineral_passes(farmland, crop, season)
+            fertilizer_usage = sum(item.liters for item in mineral_passes)
+            fertilizer_costs = sum(item.cost for item in mineral_passes)
         else:
-            fertilizer_usage = YieldCalculator.calculate_fertilizer_usage(farmland)
-            fertilizer_costs = YieldCalculator.calculate_fertilizer_cost(
-                fertilizer_usage, FertilizerTypes.SOLID
-            )
+            fertilizer_usage = calculate_fertilizer_usage(farmland.field_size_ha)
+            fertilizer_costs = calculate_fertilizer_cost(fertilizer_usage)
 
         harvest_income = YieldCalculator.estimate_harvest_income(
             harvest_value, seed_plan.cost, fertilizer_costs
@@ -85,7 +85,7 @@ class EstimateService:
         target_ph = None
         if is_precision_farming:
             target_nitrogen = self._build_target_nitrogen(farmland, crop)
-            target_ph = YieldCalculator.target_ph(farmland.field_soil_types)
+            target_ph = yield_calculator.target_ph
 
         return MetricsResponseModel(
             estimated_yield=PotentialYieldModel(
@@ -94,7 +94,7 @@ class EstimateService:
             estimated_seed_usage=SeedUsageModel(
                 seed_usage=seed_plan.liters,
                 seed_costs=seed_plan.cost,
-                rate_range=Range.from_rate_range(seed_plan.rate_range),
+                rate_range=seed_plan.rate_range,
             ),
             estimated_fertilizer_usage=FertilizerUsageModel(
                 fertilizer_usage=fertilizer_usage, fertilizer_costs=fertilizer_costs
@@ -114,6 +114,4 @@ class EstimateService:
         :return: (TargetNitrogenModel) the target nitrogen.
         """
         target = NitrogenCalculator(crop, farmland).target()
-        return TargetNitrogenModel(
-            average_kg_ha=target.kg_per_ha, range=Range.from_rate_range(target.range)
-        )
+        return TargetNitrogenModel(average_kg_ha=target.kg_per_ha, range=target.range)

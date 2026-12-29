@@ -1,5 +1,5 @@
 """
-SeasonFarmland Repository containing season farmland 'card' database interactions.
+SeasonFarmland Repository containing farmland season database interactions.
 see: base_repository.py to see the base repository to inherit from.
 """
 
@@ -29,10 +29,10 @@ class SeasonFarmlandRepository(Repository[SeasonFarmland]):
         self, season_id: UUID, farmland_id: UUID
     ) -> SeasonFarmland | None:
         """
-        Get a season farmland card by its season and farmland ids.
+        Get a farmland season by its season and farmland ids.
         :param season_id: the id of the season.
         :param farmland_id: the id of the farmland.
-        :return: (SeasonFarmland) the card if it exists, else None.
+        :return: (SeasonFarmland) the farmland season if it exists, else None.
         """
         stmt = select(SeasonFarmland).where(
             and_(
@@ -44,30 +44,28 @@ class SeasonFarmlandRepository(Repository[SeasonFarmland]):
 
     async def get_all_for_season(self, season_id: UUID) -> list[SeasonFarmland]:
         """
-        Get all season farmland cards for a season.
+        Get all farmland seasons for a season.
         :param season_id: the id of the season.
-        :return: a list of cards.
+        :return: a list of farmland seasons.
         """
         stmt = select(SeasonFarmland).where(SeasonFarmland.season_id == season_id)
         return list((await self.db.execute(stmt)).scalars().all())
 
     async def get_all_for_farmland(self, farmland_id: UUID) -> list[SeasonFarmland]:
         """
-        Get all season farmland cards (crop history) for a farmland, across every season.
+        Get all farmland seasons (crop history) for a farmland, across every season.
         :param farmland_id: the id of the farmland.
-        :return: a list of cards.
+        :return: a list of farmland seasons.
         """
         stmt = select(SeasonFarmland).where(SeasonFarmland.farmland_id == farmland_id)
         return list((await self.db.execute(stmt)).scalars().all())
 
     async def get_crop_history_for_farm(self, farm_id: UUID) -> list[Row]:
         """
-        Get a farm's rotation rows: one per field's planted or fallow card, ordered by
-        season then farmland number.
+        Get a farm's planted and fallow field seasons, ordered by season then farmland number.
 
-        :param farm_id: (UUID) farm to get history for
-        :return: (list[Row]) season_number, farmland_number, farmland_name, crop,
-            fallow and field_size_ha per card
+        :param farm_id: (UUID) the farm to get history for.
+        :return: (list[Row]) the season, farmland, crop, fallow and size of each field season.
         """
         member = aliased(Farmland)
         members_size_ha = (
@@ -101,23 +99,23 @@ class SeasonFarmlandRepository(Repository[SeasonFarmland]):
 
     async def count_for_crop(self, crop_id: int) -> int:
         """
-        Count the season farmland cards using a crop, as either its main crop or cover crop.
+        Count the farmland seasons using a crop, as either its main crop or cover crop.
         :param crop_id: The id of the crop.
-        :return: The number of cards using the crop.
+        :return: The number of farmland seasons using the crop.
         """
         stmt = select(func.count(SeasonFarmland.id)).where(
             or_(SeasonFarmland.crop_id == crop_id, SeasonFarmland.cover_crop_id == crop_id)
         )
         return (await self.db.execute(stmt)).scalar_one()
 
-    async def create_season_cards(
+    async def create_for_farmlands(
         self, season_id: UUID, farmland_ids: list[UUID]
     ) -> list[SeasonFarmland]:
         """
-        Create a season farmland card for each of the given farmlands, without committing.
-        :param season_id: (UUID) the id of the season the cards belong to.
-        :param farmland_ids: (list[UUID]) the ids of the farmlands to create cards for.
-        :return: (list[SeasonFarmland]) the newly created cards.
+        Create a farmland season for each of the given farmlands, without committing.
+        :param season_id: (UUID) the id of the season the farmland seasons belong to.
+        :param farmland_ids: (list[UUID]) the ids of the farmlands to create farmland seasons for.
+        :return: (list[SeasonFarmland]) the newly created farmland seasons.
         """
         created = [
             SeasonFarmland(season_id=season_id, farmland_id=farmland_id)
@@ -132,10 +130,10 @@ class SeasonFarmlandRepository(Repository[SeasonFarmland]):
         self, farmland_ids: list[UUID], season_ids: list[UUID]
     ) -> list[SeasonFarmland]:
         """
-        Get the cards for the given farmlands within the given seasons.
-        :param farmland_ids: (list[UUID]) the farmlands to get cards for.
+        Get the farmland seasons for the given farmlands within the given seasons.
+        :param farmland_ids: (list[UUID]) the farmlands to get farmland seasons for.
         :param season_ids: (list[UUID]) the seasons to look in.
-        :return: (list[SeasonFarmland]) the matching cards.
+        :return: (list[SeasonFarmland]) the matching farmland seasons.
         """
         stmt = select(SeasonFarmland).where(
             and_(
@@ -145,20 +143,22 @@ class SeasonFarmlandRepository(Repository[SeasonFarmland]):
         )
         return list((await self.db.execute(stmt)).scalars().all())
 
-    def mark_harvested(self, cards: list[SeasonFarmland], harvested_at: datetime) -> None:
+    def mark_harvested(
+        self, farmland_seasons: list[SeasonFarmland], harvested_at: datetime
+    ) -> None:
         """
-        Mark several cards as harvested without committing.
-        :param cards: (list[SeasonFarmland]) the cards to mark harvested.
+        Mark several farmland seasons as harvested without committing.
+        :param farmland_seasons: (list[SeasonFarmland]) the farmland seasons to mark harvested.
         :param harvested_at: (datetime) when they were harvested.
         """
-        for card in cards:
-            card.crop_status = CropStatus.HARVESTED
-            card.harvested_at = harvested_at
+        for farmland_season in farmland_seasons:
+            farmland_season.crop_status = CropStatus.HARVESTED
+            farmland_season.harvested_at = harvested_at
 
-    async def delete_all(self, cards: list[SeasonFarmland]) -> None:
+    async def delete_all(self, farmland_seasons: list[SeasonFarmland]) -> None:
         """
-        Delete several cards without committing.
-        :param cards: (list[SeasonFarmland]) the cards to delete.
+        Delete several farmland seasons without committing.
+        :param farmland_seasons: (list[SeasonFarmland]) the farmland seasons to delete.
         """
-        for card in cards:
-            await self.db.delete(card)
+        for farmland_season in farmland_seasons:
+            await self.db.delete(farmland_season)

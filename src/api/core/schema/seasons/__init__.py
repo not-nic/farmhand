@@ -1,3 +1,5 @@
+from src.api.core.schema.precision_farming.precision_farming import Range
+
 from .planning import (
     EventCreateRequest,
     FarmlandPlanHeader,
@@ -7,15 +9,13 @@ from .planning import (
     LimeZoneResponse,
     NitrogenAppliedPayload,
     NitrogenCreditsResponse,
-    NitrogenLayerResponse,
-    NitrogenLayerUpdate,
+    NitrogenPassResponse,
+    NitrogenPassUpdate,
     NitrogenPlanResponse,
     NitrogenPlanUpdate,
-    Range,
     RotationEntry,
     SeasonPlanResponse,
     SeasonPlanRow,
-    SourceOptionsResponse,
 )
 from .seasons import (
     CropHistoryEntry,
@@ -25,7 +25,7 @@ from .seasons import (
     FarmlandHistoryEntry,
     SeasonBoardResponse,
     SeasonEstimatesTotals,
-    SeasonFarmlandCardResponse,
+    SeasonFarmlandResponse,
     SeasonFarmlandUpdate,
     SeasonMetricsResponse,
     SeasonResponse,
@@ -37,7 +37,7 @@ __all__ = [
     "SeasonResponse",
     "SeasonsResponse",
     "SeasonStartRequest",
-    "SeasonFarmlandCardResponse",
+    "SeasonFarmlandResponse",
     "SeasonBoardResponse",
     "SeasonFarmlandUpdate",
     "CropSplitEntry",
@@ -51,9 +51,8 @@ __all__ = [
     "LimeZoneResponse",
     "NitrogenAppliedPayload",
     "FlagResponse",
-    "SourceOptionsResponse",
     "NitrogenCreditsResponse",
-    "NitrogenLayerResponse",
+    "NitrogenPassResponse",
     "NitrogenPlanResponse",
     "LimePlanResponse",
     "RotationEntry",
@@ -61,7 +60,7 @@ __all__ = [
     "FarmlandPlanResponse",
     "SeasonPlanRow",
     "SeasonPlanResponse",
-    "NitrogenLayerUpdate",
+    "NitrogenPassUpdate",
     "NitrogenPlanUpdate",
     "EventCreateRequest",
 ]

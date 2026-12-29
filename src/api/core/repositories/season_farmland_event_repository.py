@@ -34,21 +34,6 @@ class SeasonFarmlandEventRepository(Repository[SeasonFarmlandEvent]):
         )
         return list((await self.db.execute(stmt)).scalars().all())
 
-    async def get_by_season_farmland_and_kind(
-        self, season_farmland_id: UUID, kind: FieldEventKind
-    ) -> SeasonFarmlandEvent | None:
-        """
-        Get a season farmland's event of a given kind, if one exists.
-        :param season_farmland_id: the id of the season farmland.
-        :param kind: the kind of event to look for.
-        :return: (SeasonFarmlandEvent | None) the event, or None.
-        """
-        stmt = select(SeasonFarmlandEvent).where(
-            SeasonFarmlandEvent.season_farmland_id == season_farmland_id,
-            SeasonFarmlandEvent.kind == kind,
-        )
-        return (await self.db.execute(stmt)).scalars().first()
-
     async def create_event(
         self, season_farmland_id: UUID, kind: FieldEventKind, payload: dict | None = None
     ) -> SeasonFarmlandEvent:

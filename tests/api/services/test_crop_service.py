@@ -156,11 +156,13 @@ class TestCropService:
         self, db, farm_crops, farm, active_season
     ):
         """
-        Test that a crop's 'cover_crop' flag can be changed when the crop is in use on a season card.
+        Test that a crop's 'cover_crop' flag can be changed when the crop is in use on a farmland season.
         """
         crop = next(crop for crop in farm_crops if crop.fruit_type == "OILSEEDRADISH")
-        card = (await SeasonFarmlandRepository(db).get_all_for_season(active_season.id))[0]
-        await SeasonFarmlandRepository(db).update(card, cover_crop_id=crop.id)
+        farmland_season = (await SeasonFarmlandRepository(db).get_all_for_season(active_season.id))[
+            0
+        ]
+        await SeasonFarmlandRepository(db).update(farmland_season, cover_crop_id=crop.id)
 
         updated = await CropService(db).update_crop(crop, CropUpdate(cover_crop=False))
 
@@ -178,7 +180,7 @@ class TestCropService:
 
     async def test_delete_custom_crop(self, db, farm_crops, farm):
         """
-        Test that a custom crop with no cards using it can be deleted.
+        Test that a custom crop with no farmland seasons using it can be deleted.
         """
         request = CropCreateRequest(
             name="Test Crop",
@@ -208,7 +210,7 @@ class TestCropService:
 
     async def test_delete_a_crop_in_use_raises(self, db, farm_crops, farm, active_season):
         """
-        Test that deleting a custom crop used by a season card raises a ValueError.
+        Test that deleting a custom crop used by a farmland season raises a ValueError.
         """
         request = CropCreateRequest(
             name="Used Crop",
@@ -222,8 +224,10 @@ class TestCropService:
         service = CropService(db)
         crop = await service.create_custom_crop(farm.id, request)
 
-        card = (await SeasonFarmlandRepository(db).get_all_for_season(active_season.id))[0]
-        await SeasonFarmlandRepository(db).update(card, crop_id=crop.id)
+        farmland_season = (await SeasonFarmlandRepository(db).get_all_for_season(active_season.id))[
+            0
+        ]
+        await SeasonFarmlandRepository(db).update(farmland_season, crop_id=crop.id)
 
         with pytest.raises(ValueError):
             await service.delete_crop(crop)
@@ -232,7 +236,7 @@ class TestCropService:
         self, db, farm_crops, farm, active_season
     ):
         """
-        Test that deleting a custom crop used as a season card's cover crop raises a ValueError.
+        Test that deleting a custom crop used as a farmland season's cover crop raises a ValueError.
         """
         request = CropCreateRequest(
             name="Clover",
@@ -247,8 +251,10 @@ class TestCropService:
         service = CropService(db)
         crop = await service.create_custom_crop(farm.id, request)
 
-        card = (await SeasonFarmlandRepository(db).get_all_for_season(active_season.id))[0]
-        await SeasonFarmlandRepository(db).update(card, cover_crop_id=crop.id)
+        farmland_season = (await SeasonFarmlandRepository(db).get_all_for_season(active_season.id))[
+            0
+        ]
+        await SeasonFarmlandRepository(db).update(farmland_season, cover_crop_id=crop.id)
 
         with pytest.raises(ValueError):
             await service.delete_crop(crop)

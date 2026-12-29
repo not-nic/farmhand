@@ -236,7 +236,7 @@ class TaskService:
                 raise TaskReferenceMismatchError(
                     f"Farmland '{farmland_id}' does not belong to this farm."
                 )
-            if farmland.combined_into_id is not None:
+            if farmland.is_combined_member:
                 raise TaskReferenceMismatchError(
                     f"Farmland '{farmland_id}' is part of a combined field."
                 )

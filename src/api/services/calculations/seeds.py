@@ -4,15 +4,15 @@ Python module containing a Seed Calculator to plan a crop's seed rates on a farm
 
 from dataclasses import dataclass
 
-from src.api.constants import FarmTypes, SoilTypes
+from src.api.constants import SoilTypes
 from src.api.core.db.models import Crop, Farmland
 from src.api.core.schema.precision_farming.precision_farming import (
+    Range,
     SeedRate,
     SeedRates,
     SoilTypeValues,
 )
 from src.api.services.calculations.game_values import BASE_SEED_PRICE
-from src.api.services.calculations.soil_zones import RateRange, SoilZones
 
 __all__ = ["SeedCalculator", "SeedPlanResult", "SeedZoneChoice"]
 
@@ -36,7 +36,7 @@ class SeedPlanResult:
 
     liters: float
     cost: float
-    rate_range: RateRange
+    rate_range: Range
     choices: dict[SoilTypes, SeedZoneChoice]
 
     @property
@@ -60,17 +60,14 @@ class SeedCalculator:
     def __init__(self, crop: Crop, farmland: Farmland) -> None:
         self.crop = crop
         self.farmland = farmland
-        self.zones = SoilZones.from_field(farmland.field_soil_types, farmland.field_size_ha)
+        self.soil = farmland.soil_composition
 
     @property
     def is_variable_rate(self) -> bool:
         """
         :return: (bool) if the crop is sown at a variable seed rate.
         """
-        return (
-            bool(self.crop.seed_rates)
-            and self.farmland.farm.farm_type == FarmTypes.PRECISION_FARMING
-        )
+        return bool(self.crop.seed_rates) and self.farmland.is_precision_farming
 
     def build_plan(self) -> SeedPlanResult:
         """
@@ -82,34 +79,36 @@ class SeedCalculator:
             return self._flat_plan()
 
         seed_rates = SeedRates.model_validate(self.crop.seed_rates)
-        choices = {
-            zone.soil: self._choose_level(seed_rates, zone.soil) for zone in self.zones.zones
-        }
-
-        liters_rate = SoilZones.mapping_rate(
-            {soil: choice.liters_per_ha for soil, choice in choices.items()}
+        choices = {soil: self._choose_level(seed_rates, soil) for soil in self.soil.types}
+        liters_per_ha = SoilTypeValues(
+            **{soil.value: choice.liters_per_ha for soil, choice in choices.items()}
         )
-        liters = self.zones.total(liters_rate)
+        liters = self.soil.total(liters_per_ha)
 
         return SeedPlanResult(
             liters=liters,
             cost=liters * BASE_SEED_PRICE,
-            rate_range=self.zones.range_of(liters_rate),
+            rate_range=self.soil.min_max(liters_per_ha),
             choices=choices,
         )
 
     def _flat_plan(self) -> SeedPlanResult:
+        """
+        Create a seed plan using the crop's single seed rate on every soil type.
+
+        :return: (SeedPlanResult) the computed plan.
+        """
         rate = self.crop.seed_liters_per_ha
         liters = self.farmland.field_size_ha * rate
         choices = {
-            zone.soil: SeedZoneChoice(level=None, liters_per_ha=rate, yield_factor=1.0)
-            for zone in self.zones.zones
+            soil: SeedZoneChoice(level=None, liters_per_ha=rate, yield_factor=1.0)
+            for soil in self.soil.types
         }
 
         return SeedPlanResult(
             liters=liters,
             cost=liters * BASE_SEED_PRICE,
-            rate_range=RateRange(min=rate, max=rate),
+            rate_range=Range(min=rate, max=rate),
             choices=choices,
         )
 
@@ -140,5 +139,4 @@ class SeedCalculator:
         """
         if rate.yield_factor is None:
             return 1.0
-        factor = getattr(rate.yield_factor, soil.value)
-        return factor if factor is not None else 1.0
+        return rate.yield_factor.get(soil, 1.0)

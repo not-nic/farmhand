@@ -7,8 +7,9 @@ from sqlalchemy import JSON, UUID, Boolean, DateTime, Enum, ForeignKey, Integer,
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.schema import UniqueConstraint
 
-from src.api.constants import FarmlandType
+from src.api.constants import FarmlandType, FarmTypes, SeasonStatus, SoilTypes
 from src.api.core.db.models._model_base import SqlAlchemyBase
+from src.api.core.schema.precision_farming import SoilComposition
 
 if TYPE_CHECKING:
     from src.api.core.db.models import BaseGameFarmlandState, Farm, SeasonFarmland
@@ -94,8 +95,12 @@ class Farmland(SqlAlchemyBase):
         lazy="selectin",
     )
 
-    season_farmlands: Mapped[list[SeasonFarmland]] = relationship(
-        "SeasonFarmland", back_populates="farmland", cascade="all, delete-orphan"
+    seasons: Mapped[list[SeasonFarmland]] = relationship(
+        "SeasonFarmland",
+        back_populates="farmland",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+        join_depth=2,
     )
 
     def __repr__(self):
@@ -149,6 +154,19 @@ class Farmland(SqlAlchemyBase):
         return {soil_type: value / total_area for soil_type, value in weighted_totals.items()}
 
     @property
+    def soil_composition(self) -> SoilComposition:
+        """
+        The share of each known soil type on this farmland and its combined members.
+        :return: (SoilComposition) the soil composition, with no soil types when there is no soil data.
+        """
+        percentages = {
+            soil_type: percent
+            for soil_type, percent in (self.field_soil_types or {}).items()
+            if soil_type in SoilTypes
+        }
+        return SoilComposition(field_size_ha=self.field_size_ha, **percentages)
+
+    @property
     def field_soil_zones(self) -> dict[str, list] | None:
         """
         The soil type polygons of this farmland and its combined members, merged per soil type.
@@ -170,7 +188,23 @@ class Farmland(SqlAlchemyBase):
         combined field, and isn't itself a main farmland with members.
         :return: (bool) if the farmland can join a combined field.
         """
-        return all((self.owned, self.combined_into_id is None, not self.members))
+        return all((self.owned, not self.is_combined_member, not self.members))
+
+    @property
+    def is_combined_member(self) -> bool:
+        """
+        Check if this farmland is a member of another farmland's combined field.
+        :return: (bool) if the farmland is combined into a main farmland.
+        """
+        return self.combined_into_id is not None
+
+    @property
+    def is_precision_farming(self) -> bool:
+        """
+        Check if this farmland belongs to a Precision Farming farm.
+        :return: (bool) if the farm is a Precision Farming farm.
+        """
+        return self.farm.farm_type == FarmTypes.PRECISION_FARMING
 
     @property
     def is_field(self) -> bool:
@@ -179,3 +213,21 @@ class Farmland(SqlAlchemyBase):
         :return: (bool) if the farmland is a field.
         """
         return self.type == FarmlandType.FIELD
+
+    @property
+    def active_season(self) -> SeasonFarmland | None:
+        """
+        Get this farmland's season in the farm's active season.
+        :return: (SeasonFarmland | None) the active season, None if the farmland isn't in it.
+        """
+        return next(
+            (season for season in self.seasons if season.season.status == SeasonStatus.ACTIVE), None
+        )
+
+    def get_season(self, number: int) -> SeasonFarmland | None:
+        """
+        Get this farmland's season with a number.
+        :param number: (int) the season's number.
+        :return: (SeasonFarmland | None) the season, None if the farmland isn't in it.
+        """
+        return next((season for season in self.seasons if season.number == number), None)

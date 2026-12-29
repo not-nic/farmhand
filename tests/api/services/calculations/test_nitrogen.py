@@ -2,15 +2,25 @@
 Python module containing unit tests for the nitrogen calculator.
 """
 
+from uuid import uuid4
+
 import pytest
 
-from src.api.services.calculations.game_values import ORGANIC_DEFAULT_RATE, NitrogenSource
-from src.api.services.calculations.nitrogen import NitrogenCalculator, NitrogenLayerSpec
+from src.api.constants import NitrogenSource
+from src.api.core.db.models import NitrogenPass
+from src.api.core.schema.precision_farming.precision_farming import SoilTypeValues
+from src.api.services.calculations.game_values import ORGANIC_DEFAULT_RATE
+from src.api.services.calculations.nitrogen import NitrogenCalculator
+
+SLURRY = NitrogenSource.SLURRY
+MANURE = NitrogenSource.MANURE
+DIGESTATE = NitrogenSource.DIGESTATE
+LIQUID = NitrogenSource.LIQUID_FERTILIZER
 
 
 @pytest.mark.usefixtures("db", "unit_test_user")
 class TestNitrogenCalculator:
-    def test_target_sums_each_zones_hectares_by_its_rate(
+    def test_target_sums_each_soils_hectares_by_its_rate(
         self, precision_farming_farmland, wheat
     ) -> None:
         """
@@ -27,19 +37,17 @@ class TestNitrogenCalculator:
         self, precision_farming_farmland, barley
     ) -> None:
         """
-        Test that a crop with no nitrogen targets needs no nitrogen: a 0 kg target and no layers.
+        Test that a crop with no nitrogen targets needs no nitrogen: a 0 kg target and no passes.
 
         :param precision_farming_farmland: (Farmland) a 15 ha, fully sandy loam farmland
         :param barley: (Crop) Barley, with no nitrogen targets
         """
         plan = NitrogenCalculator(barley, precision_farming_farmland).build_plan(
-            chopped_straw=False,
-            cover_crop=False,
-            passes=[NitrogenLayerSpec(source=NitrogenSource.LIQUID_FERTILIZER)],
+            False, False, [NitrogenPass(pass_number=1, source=LIQUID)], {}
         )
 
         assert plan.target_kg == 0
-        assert plan.layers == []
+        assert plan.passes == []
 
     def test_credits_reduce_the_amount_to_apply(self, precision_farming_farmland, wheat) -> None:
         """
@@ -49,136 +57,106 @@ class TestNitrogenCalculator:
         :param wheat: (Crop) Wheat, with nitrogen targets per soil type
         """
         plan = NitrogenCalculator(wheat, precision_farming_farmland).build_plan(
-            chopped_straw=True,
-            cover_crop=True,
-            passes=[NitrogenLayerSpec(source=NitrogenSource.LIQUID_FERTILIZER)],
+            True, True, [NitrogenPass(pass_number=1, source=LIQUID)], {}
         )
 
-        assert plan.layers[0].total_kg == 15.0 * (180 - 50.0)
+        assert plan.passes[0].total_kg == 15.0 * (180 - 50.0)
 
-    def test_default_organic_layer_uses_the_default_rate(
+    @pytest.mark.parametrize(
+        "planned, expected_kg_per_ha",
+        [
+            ([(MANURE, None), (LIQUID, None)], [ORGANIC_DEFAULT_RATE.sandy_loam, 120]),
+            ([(DIGESTATE, 20), (SLURRY, 20), (MANURE, 20), (LIQUID, None)], [20, 20, 20, 120]),
+            ([(SLURRY, 50), (MANURE, 50)], [50, 50]),
+            ([(SLURRY, 300), (MANURE, 50)], [180, 0]),
+        ],
+        ids=["default organic rate", "several passes then finish", "stops short", "capped"],
+    )
+    def test_each_pass_spreads_its_rate_up_to_what_is_still_needed(
+        self, precision_farming_farmland, wheat, planned, expected_kg_per_ha
+    ) -> None:
+        """
+        Test that each pass spreads its rate, the default organic rate or the rest, never over the 180 kg/ha target.
+
+        :param precision_farming_farmland: (Farmland) a 15 ha, fully sandy loam farmland
+        :param wheat: (Crop) Wheat, with a 180 kg/ha target on sandy loam
+        :param planned: (list[tuple[NitrogenSource, int | None]]) each pass's source and rate
+        :param expected_kg_per_ha: (list[float]) the kg/ha each pass should spread
+        """
+        passes = [
+            NitrogenPass(pass_number=number, source=source, kg_per_ha=rate)
+            for number, (source, rate) in enumerate(planned, start=1)
+        ]
+
+        plan = NitrogenCalculator(wheat, precision_farming_farmland).build_plan(
+            False, False, passes, {}
+        )
+
+        assert [item.kg_per_ha for item in plan.passes] == pytest.approx(expected_kg_per_ha)
+
+    def test_a_spread_pass_keeps_its_recorded_amount_when_the_plan_changes(
         self, precision_farming_farmland, wheat
     ) -> None:
         """
-        Test that the default organic layer uses the source's default rate.
+        Test that a spread pass keeps the amount recorded for it and counts as in place, and the rest still finishes the target.
 
         :param precision_farming_farmland: (Farmland) a 15 ha, fully sandy loam farmland
-        :param wheat: (Crop) Wheat, with nitrogen targets per soil type
+        :param wheat: (Crop) Wheat, with a 180 kg/ha target on sandy loam
         """
+        spread_pass = NitrogenPass(id=uuid4(), pass_number=1, source=MANURE, kg_per_ha=100)
+        passes = [spread_pass, NitrogenPass(pass_number=2, source=LIQUID)]
+
         plan = NitrogenCalculator(wheat, precision_farming_farmland).build_plan(
-            chopped_straw=False,
-            cover_crop=False,
-            passes=[
-                NitrogenLayerSpec(source=NitrogenSource.MANURE),
-                NitrogenLayerSpec(source=NitrogenSource.LIQUID_FERTILIZER),
-            ],
+            False, False, passes, {spread_pass.id: SoilTypeValues(sandy_loam=30)}
         )
 
-        assert plan.layers[0].total_kg == 15.0 * ORGANIC_DEFAULT_RATE.sandy_loam
-
-    def test_top_up_layer_fills_what_the_organic_layer_leaves(
-        self, precision_farming_farmland, wheat
-    ) -> None:
-        """
-        Test that the top-up layer's total is the target minus the default organic layer's total.
-
-        :param precision_farming_farmland: (Farmland) a 15 ha, fully sandy loam farmland
-        :param wheat: (Crop) Wheat, with nitrogen targets per soil type
-        """
-        plan = NitrogenCalculator(wheat, precision_farming_farmland).build_plan(
-            chopped_straw=False,
-            cover_crop=False,
-            passes=[
-                NitrogenLayerSpec(source=NitrogenSource.MANURE),
-                NitrogenLayerSpec(source=NitrogenSource.LIQUID_FERTILIZER),
-            ],
-        )
-
-        assert plan.layers[1].total_kg == 1800.0
+        assert [item.kg_per_ha for item in plan.passes] == [30, 150]
+        assert plan.in_place_kg_per_ha == 30
 
     @pytest.mark.parametrize(
         "source, expected_liters",
         [
-            (NitrogenSource.SLURRY, 750000),
-            (NitrogenSource.DIGESTATE, 545454.5),
-            (NitrogenSource.MANURE, 551020.4),
-            (NitrogenSource.LIQUID_FERTILIZER, 6923.1),
+            (SLURRY, 750000),
+            (DIGESTATE, 545454.5),
+            (MANURE, 551020.4),
+            (LIQUID, 6923.1),
             (NitrogenSource.SOLID_FERTILIZER, 12500),
         ],
     )
-    def test_layer_liters_use_the_sources_nitrogen_by_weight(
+    def test_pass_liters_use_the_sources_nitrogen_by_weight(
         self, precision_farming_farmland, wheat, source: NitrogenSource, expected_liters: float
     ) -> None:
         """
-        Test that a layer's liters are its nitrogen divided by the source's nitrogen per kg times its kg per litre.
+        Test that a pass's liters are its nitrogen divided by the source's nitrogen per kg times its kg per litre.
 
         :param precision_farming_farmland: (Farmland) a 15 ha, fully sandy loam farmland
         :param wheat: (Crop) Wheat, with nitrogen targets per soil type
-        :param source: (NitrogenSource) nitrogen source of the single layer
+        :param source: (NitrogenSource) nitrogen source of the single pass
         :param expected_liters: (float) litres needed to supply the whole 2700 kg target
         """
         plan = NitrogenCalculator(wheat, precision_farming_farmland).build_plan(
-            chopped_straw=False,
-            cover_crop=False,
-            passes=[NitrogenLayerSpec(source=source)],
+            False, False, [NitrogenPass(pass_number=1, source=source)], {}
         )
 
-        assert plan.layers[0].liters == pytest.approx(expected_liters, rel=1e-5)
+        assert plan.passes[0].liters == pytest.approx(expected_liters, rel=1e-5)
 
-    def test_applied_layers_count_toward_in_place(self, precision_farming_farmland, wheat) -> None:
-        """
-        Test that an applied layer counts as in place.
-
-        :param precision_farming_farmland: (Farmland) a 15 ha, fully sandy loam farmland
-        :param wheat: (Crop) Wheat, with nitrogen targets per soil type
-        """
-        plan = NitrogenCalculator(wheat, precision_farming_farmland).build_plan(
-            chopped_straw=False,
-            cover_crop=False,
-            passes=[
-                NitrogenLayerSpec(source=NitrogenSource.MANURE, applied=True),
-                NitrogenLayerSpec(source=NitrogenSource.LIQUID_FERTILIZER),
-            ],
-        )
-
-        assert plan.in_place_kg_per_ha == ORGANIC_DEFAULT_RATE.sandy_loam
-
-    def test_organic_average_for_top_up_edit_derives_the_remaining_average(
-        self, precision_farming_farmland, wheat
+    @pytest.mark.parametrize("entered, expected_rest", [(140, 0), (100, 40)])
+    def test_the_rest_is_what_the_main_soil_has_left_on_mixed_soil(
+        self, mixed_soil_farmland, wheat, entered, expected_rest
     ) -> None:
         """
-        Test that editing the top-up gives the organic average left over.
-
-        :param precision_farming_farmland: (Farmland) a 15 ha, fully sandy loam farmland
-        :param wheat: (Crop) Wheat, with nitrogen targets per soil type
-        """
-        calculator = NitrogenCalculator(wheat, precision_farming_farmland)
-
-        implied = calculator.organic_average_for_top_up_edit(
-            target_average_kg_per_ha=180, credits_per_ha=0, new_top_up_average=30
-        )
-
-        assert implied == 150
-
-    @pytest.mark.parametrize("entered, expected_top_up", [(140, 0), (100, 40)])
-    def test_top_up_is_what_the_main_soil_has_left_on_mixed_soil(
-        self, mixed_soil_farmland, wheat, entered, expected_top_up
-    ) -> None:
-        """
-        Test that the top-up is the main soil type's target minus the entered organic amount.
+        Test that the finishing pass spreads the main soil type's target minus the entered rate.
 
         :param mixed_soil_farmland: (Farmland) a farmland that's mostly loamy sand
         :param wheat: (Crop) Wheat, with a 140 kg/ha target on loamy sand
-        :param entered: (int) the organic amount entered
-        :param expected_top_up: (int) the top-up amount left to spread
+        :param entered: (int) the first pass's rate
+        :param expected_rest: (int) the kg/ha left for the finishing pass
         """
-        plan = NitrogenCalculator(wheat, mixed_soil_farmland).build_plan(
-            chopped_straw=False,
-            cover_crop=False,
-            passes=[
-                NitrogenLayerSpec(source=NitrogenSource.SLURRY, average_kg_per_ha=entered),
-                NitrogenLayerSpec(source=NitrogenSource.LIQUID_FERTILIZER),
-            ],
-        )
+        passes = [
+            NitrogenPass(pass_number=1, source=SLURRY, kg_per_ha=entered),
+            NitrogenPass(pass_number=2, source=LIQUID),
+        ]
 
-        assert plan.layers[1].kg_per_ha == pytest.approx(expected_top_up)
+        plan = NitrogenCalculator(wheat, mixed_soil_farmland).build_plan(False, False, passes, {})
+
+        assert plan.passes[1].kg_per_ha == pytest.approx(expected_rest)

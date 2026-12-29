@@ -36,6 +36,25 @@ class TestSoilTypeValues:
         with pytest.raises(ValidationError):
             SoilTypeValues(loam=-1.0)
 
+    def test_scaled_multiplies_set_soil_types(self):
+        """
+        Test that scaling multiplies each set soil type and leaves the others unset.
+        """
+        assert SoilTypeValues(loam=40, silty_clay=10).scaled(0.5).model_dump() == {
+            "loam": 20,
+            "silty_clay": 5,
+        }
+
+    def test_minus_never_goes_below_zero(self):
+        """
+        Test that subtracting stops at 0 and treats a soil type missing from the other as 0.
+        """
+        remaining = SoilTypeValues(loam=40, silty_clay=10, sandy_loam=5).minus(
+            SoilTypeValues(loam=15, silty_clay=30)
+        )
+
+        assert remaining.model_dump() == {"loam": 25, "silty_clay": 0, "sandy_loam": 5}
+
 
 class TestSeedRates:
     LEVEL = {"seeds_per_sqm": 300.0, "liters_per_ha": 308.0}

@@ -428,7 +428,7 @@ class TestFarmCropRoutes:
 
     def test_delete_custom_crop(self, client, session, farms, farm_crops):
         """
-        Test that a custom crop with no cards using it can be deleted.
+        Test that a custom crop with no farmland seasons using it can be deleted.
         """
         create_result = client.post(
             self.crop_url(farms[0].id),
@@ -463,7 +463,7 @@ class TestFarmCropRoutes:
         self, client, session, farms, active_season, farm_crops, season_farmland_repository
     ):
         """
-        Test that deleting a custom crop used by a season card returns a 409.
+        Test that deleting a custom crop used by a farmland season returns a 409.
         """
         create_result = client.post(
             self.crop_url(farms[0].id),
@@ -492,7 +492,7 @@ class TestFarmCropRoutes:
         self, client, session, farms, active_season, farm_crops
     ):
         """
-        Test that deleting a custom crop used by a season card as its cover crop returns a 409.
+        Test that deleting a custom crop used by a farmland season as its cover crop returns a 409.
         """
         create_result = client.post(
             self.crop_url(farms[0].id),
@@ -550,15 +550,15 @@ class TestFarmCropRoutes:
     ):
         """
         Test that the estimated yield for a farmland drops by the plow
-        bonus when the active season's card has the plow flag outstanding
+        bonus when the active season's farmland season has the plow flag outstanding
         (the previous season's crop was a root crop, with no plowed event
         recorded yet), and recovers once a plowed event is recorded.
         """
         wheat_id = _crop_id(farm_crops, "WHEAT")
-        card_url = (
+        farmland_season_url = (
             f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons/{active_season.number}/farmlands/1"
         )
-        client.put(card_url, json={"crop": "WHEAT"})
+        client.put(farmland_season_url, json={"crop": "WHEAT"})
 
         created = client.post(f"{settings.API_V1_STR}/farms/{farms[0].id}/seasons")
         next_number = created.json()["number"]

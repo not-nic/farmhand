@@ -5,6 +5,7 @@ Unit Tests for the Farmland model.
 from uuid import uuid4
 
 from src.api.core.db.models.farmlands import Farmland
+from src.api.core.db.models.seasons import Season
 
 
 def _farmland(number: int = 1, owned: bool = True, **kwargs) -> Farmland:
@@ -48,3 +49,14 @@ class TestFarmlandCanJoinCombinedField:
         farmland.members = [_farmland(number=2)]
 
         assert farmland.can_join_combined_field is False
+
+    def test_active_season_is_the_farmlands_season_in_the_active_season(
+        self, farmland_in_active_season: Farmland, precision_farming_season: Season
+    ) -> None:
+        """
+        Test that active_season is the farmland's season in the farm's active season.
+
+        :param farmland_in_active_season: (Farmland) a farmland with its seasons loaded
+        :param precision_farming_season: (Season) the active season
+        """
+        assert farmland_in_active_season.active_season.season_id == precision_farming_season.id
