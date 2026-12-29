@@ -705,6 +705,37 @@ class TestPlanningRoutes:
 
         assert result.status_code == expected_status
 
+    @pytest.mark.parametrize("chopped_straw", [True, False])
+    def test_nitrogen_update_sets_chopped_straw_in_a_farmlands_only_season(
+        self,
+        client,
+        session,
+        farms,
+        precision_farming_season,
+        precision_farming_wheat,
+        chopped_straw,
+    ) -> None:
+        """
+        Test that chopped straw is added or removed when the farmland has a single season.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param precision_farming_season: (Season) active precision farming season fixture.
+        :param precision_farming_wheat: (Crop) Wheat with nitrogen targets fixture.
+        :param chopped_straw: (bool) whether the straw is chopped.
+        """
+        number = precision_farming_season.number
+        client.put(self.season_farmland_url(farms[1].id, number, 1), json={"crop": "WHEAT"})
+
+        result = client.put(
+            self.nitrogen_url(farms[1].id, number, 1),
+            json={"chopped_straw": chopped_straw, "passes": [{"source": "slurry"}]},
+        )
+
+        assert result.status_code == status.HTTP_200_OK
+        assert result.json()["credits"]["chopped_straw"] is chopped_straw
+
     def test_crop_estimates_use_the_requested_seasons_passes(
         self,
         client,

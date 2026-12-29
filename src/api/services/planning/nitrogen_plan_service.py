@@ -158,7 +158,7 @@ class NitrogenPlanService:
         check_passes_allowed(season.farmland.organic, update.passes, spread_numbers)
 
         if update.chopped_straw is not None:
-            await self.season_farmlands.update(season, chopped_straw=update.chopped_straw)
+            season.chopped_straw = update.chopped_straw
         await self.passes.delete_for_season_farmland(season.id, spread_ids)
         await self.passes.bulk_create(
             season.id,
