@@ -6,7 +6,7 @@ from .base_repository import Repository
 from .crop_repository import CropRepository
 from .farm_repository import FarmRepository
 from .farmland_repository import FarmlandRepository
-from .nitrogen_layer_repository import NitrogenLayerRepository
+from .nitrogen_pass_repository import NitrogenPassRepository
 from .refresh_token_repository import RefreshTokenRepository
 from .season_farmland_event_repository import SeasonFarmlandEventRepository
 from .season_farmland_repository import SeasonFarmlandRepository
@@ -31,5 +31,5 @@ __all__ = [
     "SeasonRepository",
     "SeasonFarmlandRepository",
     "SeasonFarmlandEventRepository",
-    "NitrogenLayerRepository",
+    "NitrogenPassRepository",
 ]

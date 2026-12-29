@@ -93,6 +93,11 @@ class SeedCalculator:
         )
 
     def _flat_plan(self) -> SeedPlanResult:
+        """
+        Create a seed plan using the crop's single seed rate on every soil type.
+
+        :return: (SeedPlanResult) the computed plan.
+        """
         rate = self.crop.seed_liters_per_ha
         liters = self.farmland.field_size_ha * rate
         choices = {

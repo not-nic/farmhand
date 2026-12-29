@@ -109,7 +109,7 @@ class TestFlagService:
             ([1, 2], FlagKind.MINERAL_FERTILISER, FlagState.DONE),
         ],
     )
-    async def test_get_flags_fertiliser_state_for_applied_layers(
+    async def test_get_flags_fertiliser_state_for_spread_passes(
         self,
         db,
         cropped_seasons: list[SeasonFarmland],
@@ -118,20 +118,20 @@ class TestFlagService:
         expected_state: FlagState,
     ) -> None:
         """
-        Test that each fertiliser flag is done once its planned layers are applied.
+        Test that each fertiliser flag is done once its planned passes are spread.
 
         :param db: (AsyncSession) database session fixture
         :param cropped_seasons: (list[SeasonFarmland]) four seasons on a precision farming farmland
-        :param applied_passes: (list[int]) pass numbers of the default layers to apply
+        :param applied_passes: (list[int]) positions of the default passes to apply
         :param kind: (FlagKind) the fertiliser flag being checked
         :param expected_state: (FlagState) the expected flag state
         """
         season = cropped_seasons[0]
         nitrogen = NitrogenPlanService.from_db(db)
         for pass_number in applied_passes:
-            await nitrogen.apply_layer(season, None, pass_number)
+            await nitrogen.apply_pass(season, None, pass_number)
             await nitrogen.events.save()
-            await nitrogen.events.refresh(season, ["events", "layers"])
+            await nitrogen.events.refresh(season, ["events", "passes"])
 
         flags = FlagService(LimePlanService(), nitrogen).get_flags(season)
 

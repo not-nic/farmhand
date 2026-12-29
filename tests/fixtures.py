@@ -13,27 +13,27 @@ from src.api.constants import (
     FarmTypes,
     FertilizerStates,
     FieldEventKind,
+    NitrogenSource,
     SeasonStatus,
     TaskBoardKind,
 )
 from src.api.core.db.models.crops import Crop
 from src.api.core.db.models.farmlands import BaseGameFarmlandState, Farmland
 from src.api.core.db.models.farms import Farm
-from src.api.core.db.models.seasons import NitrogenLayer, Season, SeasonFarmland
+from src.api.core.db.models.seasons import NitrogenPass, Season, SeasonFarmland
 from src.api.core.db.models.tasks import TaskBoard
 from src.api.core.repositories import (
     CropRepository,
     FarmlandRepository,
     FarmRepository,
-    NitrogenLayerRepository,
+    NitrogenPassRepository,
     Repository,
     SeasonFarmlandEventRepository,
     SeasonFarmlandRepository,
     SeasonRepository,
 )
 from src.api.core.schema.maps.maps import MapCropModel
-from src.api.core.schema.seasons import NitrogenLayerUpdate, NitrogenPlanUpdate
-from src.api.services.calculations.game_values import LayerRole, NitrogenSource
+from src.api.core.schema.seasons import NitrogenPassUpdate, NitrogenPlanUpdate
 from src.api.services.planning import NitrogenPlanService
 from src.api.services.task_board_service import TaskBoardService
 from src.api.services.tasks_service import TaskService
@@ -875,17 +875,17 @@ async def limed_season_farmlands(farms, base_game_farmland, wheat, db) -> list[S
 
 
 @pytest.fixture
-async def applied_organic_layer(
+async def applied_organic_pass(
     precision_farming_season, precision_farming_farmland, precision_farming_wheat, db
-) -> NitrogenLayer:
+) -> NitrogenPass:
     """
-    Fixture for farmland #1's nitrogen plan (manure organic, liquid fertiliser top-up)
-    with the organic layer applied, built through the real nitrogen plan service.
+    Fixture for farmland #1's nitrogen plan (manure, then liquid fertiliser) with the
+    manure pass applied, built through the real nitrogen plan service.
     :param precision_farming_season: active precision farming season fixture.
     :param precision_farming_farmland: precision farming farmland fixture.
     :param precision_farming_wheat: precision farming wheat fixture.
     :param db: database session fixture.
-    :return: (NitrogenLayer) the applied organic layer.
+    :return: (NitrogenPass) the applied manure pass.
     """
     season_farmland_repository = SeasonFarmlandRepository(db)
     season_farmland = await season_farmland_repository.get_by_season_and_farmland(
@@ -897,17 +897,17 @@ async def applied_organic_layer(
     await nitrogen_service.update(
         season_farmland,
         NitrogenPlanUpdate(
-            layers=[
-                NitrogenLayerUpdate(role=LayerRole.ORGANIC, source=NitrogenSource.MANURE),
-                NitrogenLayerUpdate(role=LayerRole.TOP_UP, source=NitrogenSource.LIQUID_FERTILIZER),
+            passes=[
+                NitrogenPassUpdate(source=NitrogenSource.MANURE),
+                NitrogenPassUpdate(source=NitrogenSource.LIQUID_FERTILIZER),
             ]
         ),
     )
 
-    organic_layer = (
-        await NitrogenLayerRepository(db).get_all_for_season_farmland(season_farmland.id)
+    manure_pass = (
+        await NitrogenPassRepository(db).get_all_for_season_farmland(season_farmland.id)
     )[0]
-    await nitrogen_service.apply_layer(season_farmland, organic_layer.id, None)
+    await nitrogen_service.apply_pass(season_farmland, manure_pass.id, None)
     await SeasonFarmlandEventRepository(db).save()
 
-    return organic_layer
+    return manure_pass

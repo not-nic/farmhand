@@ -87,8 +87,7 @@ class PhValues(SoilTypeValues):
 
 class SeasonFarmlandUpdate(BaseModel):
     """
-    Request model for a partial update to a farmland season. Crops are fruit
-    types within the farm, and null clears one.
+    Request model for a partial update to a farmland's season, where null clears a crop.
     """
 
     crop: str | None = None
@@ -135,8 +134,7 @@ class CropHistorySeason(BaseModel):
 
 class CropHistoryEntry(BaseModel):
     """
-    One entry of a farm's crop history: a farmland season that has a
-    crop assigned, used for crop rotation charts and grids.
+    One farmland's crop in one season, for the crop rotation charts.
     """
 
     season_number: int
@@ -170,8 +168,7 @@ class CropSplitEntry(BaseModel):
 
 class SeasonEstimatesTotals(BaseModel):
     """
-    Totals of the per-farmland-season MetricService estimates across every farmland season in a
-    season that has a crop assigned.
+    Totals of the estimates for every farmland with a crop in a season.
     """
 
     potential_yield: float

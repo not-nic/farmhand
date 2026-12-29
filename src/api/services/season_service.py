@@ -29,13 +29,12 @@ from src.api.core.schema.seasons import (
     SeasonFarmlandUpdate,
     SeasonMetricsResponse,
 )
-from src.api.services.planning import EstimateService, FlagService
+from src.api.services.planning import EstimateService
 
 
 class SeasonService:
     """
-    Season Service class for creating and managing a farm's seasons and their
-    farmlands.
+    Service for creating and managing a farm's seasons and their farmlands.
     """
 
     def __init__(self, db: AsyncSession):
@@ -44,7 +43,6 @@ class SeasonService:
         self.farmland_repository = FarmlandRepository(db)
         self.crop_repository = CropRepository(db)
         self.estimate_service = EstimateService.from_db(db)
-        self.flag_service = FlagService.from_db(db)
 
     async def get_seasons(self, farm_id: UUID) -> list[Season]:
         """
@@ -72,10 +70,10 @@ class SeasonService:
 
     async def create_planned_season(self, farm: Farm) -> Season:
         """
-        Create the planned 'next year' season for a farm, with farmland seasons for every
-        currently owned farmland.
-        :param farm: the farm to create the planned season for.
-        :return: the newly created planned season.
+        Create a farm's planned season with its owned farmlands.
+
+        :param farm: (Farm) the farm to create the planned season for.
+        :return: (Season) the new planned season.
         :raises: ValueError if the farm already has a planned season.
         """
         if farm.planned_season is not None:
@@ -134,9 +132,9 @@ class SeasonService:
 
     async def add_farmland(self, farmland: Farmland) -> None:
         """
-        Create a farmland season for the farmland in its farm's active season, and in
-        its planned season if one exists, unless a farmland season already exists there.
-        :param farmland: (Farmland) the farmland to add farmland seasons for.
+        Add a farmland to its farm's active and planned seasons, if it isn't already in them.
+
+        :param farmland: (Farmland) the farmland to add.
         """
         if not farmland.is_field:
             return
@@ -146,9 +144,9 @@ class SeasonService:
 
     async def remove_unstarted_farmland(self, farmland: Farmland) -> None:
         """
-        Delete the farmland's seasons in the active and planned seasons, but
-        only the ones that are still empty (no recorded progress).
-        :param farmland: (Farmland) the farmland to remove unstarted farmland seasons for.
+        Remove a farmland from the active and planned seasons where no work is recorded.
+
+        :param farmland: (Farmland) the farmland to remove.
         """
         season_ids = [
             season.id for season in await self._active_and_planned_seasons(farmland.farm_id)
@@ -370,10 +368,10 @@ class SeasonService:
 
     async def _owned_top_level_farmlands(self, farm_id: UUID) -> list[Farmland]:
         """
-        Get a farm's owned fields, excluding members of a combined field
-        (only their main farmland should get a farmland season).
-        :param farm_id: the id of the farm.
-        :return: a list of owned, top-level fields.
+        Get a farm's owned fields, excluding members of a combined field.
+
+        :param farm_id: (UUID) the id of the farm.
+        :return: (list[Farmland]) the owned fields.
         """
         owned_farmlands = await self.farmland_repository.get_all_for_farm(farm_id, owned=True)
         return [
@@ -396,10 +394,10 @@ class SeasonService:
 
     async def _add_missing_farmlands(self, season: Season, farmlands: list[Farmland]) -> None:
         """
-        Create a farmland season in the given season for every farmland that doesn't
-        already have one.
-        :param season: the season to create farmland seasons in.
-        :param farmlands: the farmlands that should have a farmland season.
+        Add farmlands to a season, skipping any already in it.
+
+        :param season: (Season) the season to add farmlands to.
+        :param farmlands: (list[Farmland]) the farmlands to add.
         """
         missing = [
             farmland
@@ -483,10 +481,10 @@ class SeasonService:
         self, cropped_seasons: list[SeasonFarmland]
     ) -> SeasonEstimatesTotals:
         """
-        Calculate the totals of the per-farmland-season yield, seed, fertiliser and
-        income estimates across every farmland season that has a crop assigned.
-        :param cropped_seasons: the farmland seasons that have a crop assigned.
-        :return: the summed estimate totals.
+        Total the estimates for every farmland with a crop in a season.
+
+        :param cropped_seasons: (list[SeasonFarmland]) the farmland seasons with a crop.
+        :return: (SeasonEstimatesTotals) the summed estimates.
         """
         totals = SeasonEstimatesTotals(
             potential_yield=0,
@@ -499,10 +497,7 @@ class SeasonService:
         )
 
         for season in cropped_seasons:
-            outstanding = self.flag_service.get_outstanding(season)
-            estimates = self.estimate_service.build_estimates(
-                season.farmland, season.crop, outstanding
-            )
+            estimates = self.estimate_service.build_estimates(season.farmland, season.crop, season)
             totals.potential_yield += estimates.estimated_yield.potential_yield
             totals.harvest_value += estimates.estimated_yield.harvest_value
             totals.seed_usage += estimates.estimated_seed_usage.seed_usage

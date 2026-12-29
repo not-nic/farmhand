@@ -13,7 +13,6 @@ from src.api.services.calculations.game_values import (
     NITROGEN_SOURCE_VALUES,
     ORGANIC_DEFAULT_RATE,
     PH_DROP_PER_HARVEST,
-    NitrogenSource,
     NitrogenSourceValues,
 )
 from src.api.services.calculations.lime import (
@@ -22,14 +21,10 @@ from src.api.services.calculations.lime import (
     LimeStatus,
 )
 from src.api.services.calculations.nitrogen import (
-    LayerRole,
+    CalculatedPass,
     NitrogenCalculator,
-    NitrogenCredits,
-    NitrogenLayer,
-    NitrogenLayerSpec,
     NitrogenPlanResult,
     NitrogenTarget,
-    PlannedLayer,
 )
 from src.api.services.calculations.yields import YieldCalculator
 
@@ -44,18 +39,13 @@ __all__ = [
     "NITROGEN_SOURCE_VALUES",
     "ORGANIC_DEFAULT_RATE",
     "PH_DROP_PER_HARVEST",
-    "NitrogenSource",
     "NitrogenSourceValues",
     "LimeCalculator",
     "LimePlanResult",
     "LimeStatus",
-    "LayerRole",
+    "CalculatedPass",
     "NitrogenCalculator",
-    "NitrogenCredits",
-    "NitrogenLayer",
-    "NitrogenLayerSpec",
     "NitrogenPlanResult",
     "NitrogenTarget",
-    "PlannedLayer",
     "YieldCalculator",
 ]

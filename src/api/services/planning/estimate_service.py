@@ -6,8 +6,7 @@ from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api.constants import FlagKind
-from src.api.core.db.models import Crop, Farmland
+from src.api.core.db.models import Crop, Farmland, SeasonFarmland
 from src.api.core.schema.farmlands.metrics import (
     FertilizerUsageModel,
     MetricsResponseModel,
@@ -51,19 +50,17 @@ class EstimateService:
         self,
         farmland: Farmland,
         crop: Crop,
-        outstanding: frozenset[FlagKind] | None = None,
+        season: SeasonFarmland | None,
     ) -> MetricsResponseModel:
         """
         Build the yield, seed, fertiliser and income estimates for a crop on a farmland.
 
         :param farmland: (Farmland) the farmland to estimate for.
         :param crop: (Crop) the crop to estimate for.
-        :param outstanding: (frozenset[FlagKind] | None) flags still to do, taken from the active season when None.
+        :param season: (SeasonFarmland | None) the farmland's season to estimate for, None for defaults.
         :return: (MetricsResponseModel) the estimates.
         """
-        if outstanding is None:
-            outstanding = self.flags.get_outstanding(farmland.active_season)
-
+        outstanding = self.flags.get_outstanding(season)
         seed_plan = SeedCalculator(crop, farmland).build_plan()
         yield_calculator = YieldCalculator(crop, farmland)
         estimated_yield = yield_calculator.calculate_yield(
@@ -73,9 +70,9 @@ class EstimateService:
 
         is_precision_farming = farmland.is_precision_farming
         if is_precision_farming:
-            top_up = self.nitrogen_plan.top_up_estimate(farmland, crop)
-            fertilizer_usage = top_up.liters if top_up else 0.0
-            fertilizer_costs = top_up.cost if top_up else 0.0
+            mineral_passes = self.nitrogen_plan.mineral_passes(farmland, crop, season)
+            fertilizer_usage = sum(item.liters for item in mineral_passes)
+            fertilizer_costs = sum(item.cost for item in mineral_passes)
         else:
             fertilizer_usage = calculate_fertilizer_usage(farmland.field_size_ha)
             fertilizer_costs = calculate_fertilizer_cost(fertilizer_usage)

@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.api.constants import FieldEventKind, FlagKind, FlagState
 from src.api.core.db.models import SeasonFarmland
 from src.api.core.schema.seasons.planning import FlagResponse
-from src.api.services.calculations.game_values import NITROGEN_SOURCE_VALUES, SOURCE_LABELS
+from src.api.services.calculations.game_values import SOURCE_LABELS
 from src.api.services.calculations.lime import LimePlanResult, LimeStatus
 from src.api.services.calculations.nitrogen import NitrogenPlanResult
 from src.api.services.planning.lime_plan_service import LimePlanService
@@ -225,29 +225,28 @@ class FlagService:
     @staticmethod
     def _fertiliser_flag(kind: FlagKind, nitrogen_plan: NitrogenPlanResult) -> FlagResponse:
         """
-        Build the flag for the organic or mineral fertiliser layers, done once all are applied.
+        Build the flag for the organic or mineral fertiliser passes, done once all are spread.
 
         :param kind: (FlagKind) the organic or mineral fertiliser kind.
         :param nitrogen_plan: (NitrogenPlanResult) the farmland's nitrogen plan.
         :return: (FlagResponse) the fertiliser flag.
         """
         organic = kind == FlagKind.ORGANIC_FERTILISER
-        layers = [
-            layer
-            for layer in nitrogen_plan.layers
-            if NITROGEN_SOURCE_VALUES[layer.source].organic == organic
-            and round(layer.kg_per_ha) > 0
+        passes = [
+            item
+            for item in nitrogen_plan.passes
+            if item.source.is_organic == organic and round(item.kg_per_ha) > 0
         ]
-        if not layers:
+        if not passes:
             if nitrogen_plan.target_kg <= 0:
                 reason = "No nitrogen needed"
             else:
-                reason = "No organic layer planned" if organic else "No fertiliser layer planned"
+                reason = "No organic pass planned" if organic else "No fertiliser pass planned"
             return FlagResponse(kind=kind, state=FlagState.NOT_REQUIRED, reason=reason)
 
-        if all(layer.applied for layer in layers):
+        if all(item.applied for item in passes):
             return FlagResponse(kind=kind, state=FlagState.DONE, reason="Applied")
 
-        names = list(dict.fromkeys(SOURCE_LABELS[layer.source] for layer in layers))
+        names = list(dict.fromkeys(SOURCE_LABELS[item.source] for item in passes))
         reason = f"{' + '.join(names)} planned".capitalize()
         return FlagResponse(kind=kind, state=FlagState.REQUIRED, reason=reason)

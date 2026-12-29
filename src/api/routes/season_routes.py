@@ -53,11 +53,11 @@ async def get_seasons(db: SessionDep, current_farm: CurrentFarm) -> SeasonsRespo
 @router.post("", response_model=SeasonResponse, status_code=status.HTTP_201_CREATED)
 async def create_planned_season(db: SessionDep, current_farm: CurrentFarm) -> SeasonResponse:
     """
-    Create the planned 'next year' season for a farm, with farmland seasons for every
-    currently owned farmland.
-    :param db: database session dependency
-    :param current_farm: the farm to create the planned season for
-    :return: (SeasonResponse) the newly created planned season.
+    Create a farm's planned season with its owned farmlands.
+
+    :param db: (SessionDep) the database session dependency.
+    :param current_farm: (CurrentFarm) the farm to create the planned season for.
+    :return: (SeasonResponse) the new planned season.
     :raises: HTTPException 409 if the farm already has a planned season.
     """
     try:
@@ -101,13 +101,13 @@ async def start_season(
     start_request: SeasonStartRequest | None = None,
 ) -> None:
     """
-    Start a planned season: completes the current active season (if any) and
-    activates this one, creating farmland seasons for any owned farmland without one.
-    :param number: the number of the season to start
-    :param db: database session dependency
-    :param current_farm: the farm the season belongs to
-    :param season: the (planned) season to start
-    :param start_request: optional request, to mark the active season's unfinished farmland seasons harvested
+    Start a planned season, completing the active one.
+
+    :param number: (int) the number of the season to start.
+    :param db: (SessionDep) the database session dependency.
+    :param current_farm: (CurrentFarm) the farm the season belongs to.
+    :param season: (CurrentSeason) the planned season to start.
+    :param start_request: (SeasonStartRequest | None) whether to mark the active season's unfinished farmlands as harvested.
     :raises: HTTPException 409 if the season isn't planned.
     """
     try:
@@ -159,16 +159,15 @@ async def update_season_farmland(
     update: SeasonFarmlandUpdate,
 ) -> SeasonFarmlandResponse:
     """
-    Update a farmland's season, creating it first if the farmland
-    is owned but doesn't have one yet.
-    :param number: the number of the season
-    :param db: database session dependency
-    :param season: the season the farmland season belongs to
-    :param farmland_number: the number of the farmland
-    :param update: the update request model
+    Update a farmland's season, creating it if an owned farmland doesn't have one yet.
+
+    :param number: (int) the number of the season.
+    :param db: (SessionDep) the database session dependency.
+    :param season: (CurrentSeason) the season to update the farmland in.
+    :param farmland_number: (int) the number of the farmland.
+    :param update: (SeasonFarmlandUpdate) the update request.
     :return: (SeasonFarmlandResponse) the updated farmland season.
-    :raises: HTTPException 404 if the farmland or crop type doesn't exist, 409 if
-    the season is completed or the farmland isn't owned.
+    :raises: HTTPException 404 if the farmland or crop doesn't exist, 409 if the season is completed or the farmland isn't owned.
     """
     try:
         season_service = SeasonService(db)

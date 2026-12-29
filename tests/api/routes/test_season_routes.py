@@ -514,7 +514,9 @@ class TestSeasonRoutes:
         farmland = await farmland_repository.get_farmland_by_number(1, farms[0].id)
         await farmland_repository.refresh(farmland, ["seasons"])
         crop = await crop_repository.get_by_fruit_type(farms[0].id, "WHEAT")
-        expected_estimates = estimate_service.build_estimates(farmland, crop)
+        expected_estimates = estimate_service.build_estimates(
+            farmland, crop, farmland.active_season
+        )
 
         assert metrics["estimates"]["potential_yield"] == (
             expected_estimates.estimated_yield.potential_yield

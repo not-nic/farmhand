@@ -8,7 +8,7 @@ from src.api.core.db.models.crops import Crop
 from src.api.core.db.models.farmlands import BaseGameFarmlandState, Farmland
 from src.api.core.db.models.farms import Farm
 from src.api.core.db.models.seasons import (
-    NitrogenLayer,
+    NitrogenPass,
     Season,
     SeasonFarmland,
     SeasonFarmlandEvent,
@@ -30,5 +30,5 @@ __all__ = [
     "Season",
     "SeasonFarmland",
     "SeasonFarmlandEvent",
-    "NitrogenLayer",
+    "NitrogenPass",
 ]

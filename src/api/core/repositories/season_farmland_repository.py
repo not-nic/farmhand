@@ -62,12 +62,10 @@ class SeasonFarmlandRepository(Repository[SeasonFarmland]):
 
     async def get_crop_history_for_farm(self, farm_id: UUID) -> list[Row]:
         """
-        Get a farm's rotation rows: one per field's planted or fallow farmland season, ordered by
-        season then farmland number.
+        Get a farm's planted and fallow field seasons, ordered by season then farmland number.
 
-        :param farm_id: (UUID) farm to get history for
-        :return: (list[Row]) season_number, farmland_number, farmland_name, crop,
-            fallow and field_size_ha per farmland season
+        :param farm_id: (UUID) the farm to get history for.
+        :return: (list[Row]) the season, farmland, crop, fallow and size of each field season.
         """
         member = aliased(Farmland)
         members_size_ha = (

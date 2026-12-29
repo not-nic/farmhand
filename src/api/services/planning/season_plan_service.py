@@ -111,7 +111,7 @@ class SeasonPlanService:
         season: Season,
         farmland_number: int,
         kind: FieldEventKind,
-        layer_id: UUID | None,
+        pass_id: UUID | None,
         pass_number: int | None = None,
     ) -> FarmlandPlanResponse:
         """
@@ -120,17 +120,17 @@ class SeasonPlanService:
         :param season: (Season) the season to record the event in.
         :param farmland_number: (int) the farmland's number.
         :param kind: (FieldEventKind) the kind of event.
-        :param layer_id: (UUID | None) the nitrogen layer to apply.
-        :param pass_number: (int | None) the default nitrogen layer to apply, when none are stored.
+        :param pass_id: (UUID | None) the nitrogen pass to apply.
+        :param pass_number: (int | None) the position of the nitrogen pass to apply, when no pass_id is given.
         :return: (FarmlandPlanResponse) the farmland's updated plan.
-        :raises: LookupError if the farmland or layer doesn't exist.
+        :raises: LookupError if the farmland or pass doesn't exist.
         :raises: ValueError if the event is already recorded or the farmland can't record work.
         """
         farmland_season = await self.get_season_farmland(season, farmland_number)
         self._check_can_record(farmland_season)
 
         if kind == FieldEventKind.NITROGEN_APPLIED:
-            await self.nitrogen.apply_layer(farmland_season, layer_id, pass_number)
+            await self.nitrogen.apply_pass(farmland_season, pass_id, pass_number)
         else:
             if farmland_season.get_event(kind) is not None:
                 raise ValueError(
@@ -139,7 +139,7 @@ class SeasonPlanService:
             await self.events.create_event(farmland_season.id, kind)
 
         await self.events.save()
-        await self.season_farmlands.refresh(farmland_season, ["events", "layers"])
+        await self.season_farmlands.refresh(farmland_season, ["events", "passes"])
         return await self._build_farmland_plan(season, farmland_season)
 
     async def delete_event(

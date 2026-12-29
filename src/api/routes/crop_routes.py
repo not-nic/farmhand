@@ -137,14 +137,14 @@ async def get_crop_estimates(
     season_number: int | None = None,
 ) -> MetricsResponseModel:
     """
-    Get yield, harvest value, seed, fertiliser, and income estimates for a
-    crop on one of the farm's farmlands, resolved by number.
+    Get the yield, seed, fertiliser and income estimates for a crop on a farmland.
+
     :param crop_id: (int) the id of the crop to estimate.
-    :param db: Database session dependency.
-    :param current_farm: The farm the crop and farmland belong to.
-    :param crop: The crop to estimate.
-    :param farmland_number: The number of the farmland to estimate for.
-    :param season_number: (int | None) the season whose outstanding work affects the yield, the active one when None.
+    :param db: (SessionDep) the database session dependency.
+    :param current_farm: (CurrentFarm) the farm the crop and farmland belong to.
+    :param crop: (CurrentCrop) the crop to estimate.
+    :param farmland_number: (int) the number of the farmland.
+    :param season_number: (int | None) the season to estimate for, None for the active one.
     :return: (MetricsResponseModel) the combined estimates.
     :raises: HTTPException 404 if the farmland or season doesn't exist on this farm.
     """
@@ -152,13 +152,11 @@ async def get_crop_estimates(
     if not farmland:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Farmland not found.")
 
-    estimate_service = EstimateService.from_db(db)
-    if season_number is None:
-        return estimate_service.build_estimates(farmland, crop)
+    farmland_season = farmland.active_season
+    if season_number is not None:
+        season = await SeasonRepository(db).get_by_number(current_farm.id, season_number)
+        if not season:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Season not found.")
+        farmland_season = farmland.get_season(season.number)
 
-    season = await SeasonRepository(db).get_by_number(current_farm.id, season_number)
-    if not season:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Season not found.")
-
-    outstanding = estimate_service.flags.get_outstanding(farmland.get_season(season.number))
-    return estimate_service.build_estimates(farmland, crop, outstanding)
+    return EstimateService.from_db(db).build_estimates(farmland, crop, farmland_season)

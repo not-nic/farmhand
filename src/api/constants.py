@@ -146,11 +146,28 @@ class FertilizerTypes(StrEnum):
     DIGESTATE = "digestate"
 
 
+class NitrogenSource(StrEnum):
+    """
+    Sources of nitrogen in Farming Simulator: organic (slurry, manure, digestate) or mineral fertiliser.
+    """
+
+    SLURRY = "slurry"
+    MANURE = "manure"
+    DIGESTATE = "digestate"
+    LIQUID_FERTILIZER = "liquid_fertilizer"
+    SOLID_FERTILIZER = "solid_fertilizer"
+
+    @property
+    def is_organic(self) -> bool:
+        """
+        :return: (bool) if the source is slurry, manure or digestate rather than a mineral fertiliser.
+        """
+        return self in (NitrogenSource.SLURRY, NitrogenSource.MANURE, NitrogenSource.DIGESTATE)
+
+
 class FieldEventKind(StrEnum):
     """
-    Kinds of recorded field event against a farmland's season: a toggled flag
-    (plowed, cover crop sown, sown, rolled, limed, sprayed, weeded), or a
-    nitrogen plan layer marked applied.
+    Kinds of field event recorded against a farmland's season.
     """
 
     PLOWED = "plowed"

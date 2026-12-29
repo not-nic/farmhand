@@ -7,10 +7,9 @@ from uuid import uuid4
 
 import pytest
 
-from src.api.constants import FieldEventKind
+from src.api.constants import FieldEventKind, NitrogenSource
 from src.api.core.db.models import Crop
-from src.api.core.db.models.seasons import NitrogenLayer, SeasonFarmland, SeasonFarmlandEvent
-from src.api.services.calculations.game_values import LayerRole, NitrogenSource
+from src.api.core.db.models.seasons import NitrogenPass, SeasonFarmland, SeasonFarmlandEvent
 
 
 def _farmland_season(**kwargs) -> SeasonFarmland:
@@ -57,14 +56,12 @@ class TestSeasonFarmlandIsUntouched:
         farmland_season = _farmland_season(events=[SeasonFarmlandEvent(kind=FieldEventKind.PLOWED)])
         assert farmland_season.empty is False
 
-    def test_empty_is_false_when_a_nitrogen_layer_is_stored(self) -> None:
+    def test_empty_is_false_when_a_nitrogen_pass_is_stored(self) -> None:
         """
-        Test that empty is False when the farmland season has a stored nitrogen layer.
+        Test that empty is False when the farmland season has a stored nitrogen pass.
         """
         farmland_season = _farmland_season(
-            layers=[
-                NitrogenLayer(role=LayerRole.ORGANIC, pass_number=1, source=NitrogenSource.SLURRY)
-            ]
+            passes=[NitrogenPass(pass_number=1, source=NitrogenSource.SLURRY)]
         )
         assert farmland_season.empty is False
 
@@ -81,17 +78,17 @@ class TestSeasonFarmlandIsUntouched:
         """
         assert _farmland_season().has_root_crop is False
 
-    def test_applied_nitrogen_events_maps_a_layer_id_to_its_event(self) -> None:
+    def test_applied_nitrogen_events_maps_a_pass_id_to_its_event(self) -> None:
         """
-        Test that applied_nitrogen_events maps an applied layer's id to the
+        Test that applied_nitrogen_events maps an applied pass's id to the
         event that applied it.
         """
-        layer_id = uuid4()
+        pass_id = uuid4()
         event = SeasonFarmlandEvent(
-            kind=FieldEventKind.NITROGEN_APPLIED, payload={"layer_id": str(layer_id)}
+            kind=FieldEventKind.NITROGEN_APPLIED, payload={"layer_id": str(pass_id)}
         )
         farmland_season = _farmland_season(events=[event])
-        assert farmland_season.applied_nitrogen_events == {layer_id: event}
+        assert farmland_season.applied_nitrogen_events == {pass_id: event}
 
     def test_applied_nitrogen_events_ignores_other_event_kinds(self) -> None:
         """

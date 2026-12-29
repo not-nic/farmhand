@@ -23,6 +23,7 @@ from src.api.core.schema.farmlands import (
 )
 from src.api.core.schema.seasons import FarmlandHistoryEntry
 from src.api.services.geometry_service import fitted_zones, merged_outline
+from src.api.services.planning import NitrogenPlanService
 from src.api.services.season_service import SeasonService
 
 
@@ -36,6 +37,7 @@ class FarmlandService:
         self.season_farmland_repository = SeasonFarmlandRepository(db)
         self.task_repository = TaskRepository(db)
         self.season_service = SeasonService(db)
+        self.nitrogen_plan_service = NitrogenPlanService.from_db(db)
 
     async def get_farmland_by_number(self, number: int, farm_id: UUID) -> Farmland:
         """
@@ -77,10 +79,10 @@ class FarmlandService:
 
     async def update_farmland(self, farmland: Farmland, farmland_update: FarmlandUpdate) -> None:
         """
-        Update a farmland and its associated work-state with FarmlandUpdate data,
-        adding or removing its farmland seasons when an owned farmland's type changes.
-        :param farmland: The farmland to update
-        :param farmland_update: the farmland update request
+        Update a farmland, keeping its seasons and nitrogen plans in step with its type and organic setting.
+
+        :param farmland: (Farmland) the farmland to update.
+        :param farmland_update: (FarmlandUpdate) the farmland update request.
         """
         logger.info(
             "Updating Farmland: %s (%s) with the following data: %s",
@@ -90,6 +92,7 @@ class FarmlandService:
         )
         update_data = farmland_update.model_dump(exclude_unset=True)
         previous_type = farmland.type
+        previous_organic = farmland.organic
 
         self.farmland_repository.update_obj(farmland, **update_data)
 
@@ -98,6 +101,9 @@ class FarmlandService:
                 await self.season_service.add_farmland(farmland)
             else:
                 await self.season_service.remove_unstarted_farmland(farmland)
+
+        if farmland.organic != previous_organic:
+            self.nitrogen_plan_service.switch_sources(farmland)
 
         await self.farmland_repository.save()
 
@@ -170,16 +176,12 @@ class FarmlandService:
         self, main_farmland: Farmland, farmland_numbers: list[int] | None
     ) -> Farmland:
         """
-        Uncombine farmlands from a main farmland: fresh empty farmland seasons are
-        created for the freed farmlands in the active and planned seasons.
-        Tasks stay on the main farmland.
+        Release members from a combined farmland, giving each its own empty seasons.
 
         :param main_farmland: (Farmland) the main farmland to release members from.
-        :param farmland_numbers: (list[int] | None) the numbers of the members to
-            release, or None/empty to split the whole group.
+        :param farmland_numbers: (list[int] | None) the members to release, None or empty for all of them.
         :return: (Farmland) the updated main farmland.
-        :raises: ValueError if the main farmland has no members, or a listed
-            number isn't a member of this group.
+        :raises: ValueError if the main farmland has no members, or a number isn't one of them.
         """
         if not main_farmland.members:
             raise ValueError(f"Farmland {main_farmland.number} has no combined farmlands.")

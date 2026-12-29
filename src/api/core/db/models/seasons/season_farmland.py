@@ -11,13 +11,12 @@ from src.api.constants import CropStatus, FieldEventKind, SeasonStatus
 from src.api.core.db.models._model_base import SqlAlchemyBase
 
 if TYPE_CHECKING:
-    from src.api.core.db.models import Crop, Farmland, NitrogenLayer, Season, SeasonFarmlandEvent
+    from src.api.core.db.models import Crop, Farmland, NitrogenPass, Season, SeasonFarmlandEvent
 
 
 class SeasonFarmland(SqlAlchemyBase):
     """
-    Database Model for a SeasonFarmland, a farmland's season: one
-    per farmland per season, holding its crop plan and work progress.
+    Database Model for a farmland's season, holding its crop plan and work progress.
     """
 
     __tablename__ = "season_farmlands"
@@ -70,11 +69,11 @@ class SeasonFarmland(SqlAlchemyBase):
         order_by="SeasonFarmlandEvent.created_at",
         lazy="selectin",
     )
-    layers: Mapped[list[NitrogenLayer]] = relationship(
-        "NitrogenLayer",
+    passes: Mapped[list[NitrogenPass]] = relationship(
+        "NitrogenPass",
         back_populates="season_farmland",
         cascade="all, delete-orphan",
-        order_by="NitrogenLayer.pass_number",
+        order_by="NitrogenPass.pass_number",
         lazy="selectin",
     )
 
@@ -98,7 +97,7 @@ class SeasonFarmland(SqlAlchemyBase):
                 self.ph,
                 self.harvested_at,
                 self.events,
-                self.layers,
+                self.passes,
             )
         )
 
@@ -123,13 +122,14 @@ class SeasonFarmland(SqlAlchemyBase):
     @property
     def applied_nitrogen_events(self) -> dict[PyUUID, SeasonFarmlandEvent]:
         """
-        Map each applied nitrogen layer's id to the event that applied it.
+        Map each applied nitrogen pass's id to the event that applied it.
 
-        :return: (dict[PyUUID, SeasonFarmlandEvent]) applied layer id to event.
+        :return: (dict[PyUUID, SeasonFarmlandEvent]) applied pass id to event.
         """
         mapping = {}
         for event in self.events:
             if event.kind == FieldEventKind.NITROGEN_APPLIED and event.payload:
+                # The stored key keeps its old name so earlier events still load.
                 mapping[PyUUID(event.payload["layer_id"])] = event
         return mapping
 

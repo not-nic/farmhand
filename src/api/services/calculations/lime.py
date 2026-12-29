@@ -136,6 +136,12 @@ class LimeCalculator:
 
     @staticmethod
     def _liters_per_ha(ph_drop: float) -> float:
+        """
+        Convert a pH drop to the lime needed to correct it.
+
+        :param ph_drop: (float) how far the pH is below its ideal.
+        :return: (float) the litres of lime per hectare.
+        """
         return (ph_drop / LIME_PH_STEP) * LIME_LITERS_PER_HA_PER_STEP
 
     def harvests_from_ph(self, ph: dict[str, float]) -> int | None:
