@@ -75,6 +75,13 @@ class NitrogenPlanResult:
     in_place_kg_per_soil: SoilTypeValues = field(default_factory=SoilTypeValues)
     organic_rate_kg_per_ha: float = 0.0
 
+    @property
+    def below_target_kg_per_ha(self) -> float:
+        """
+        :return: (float) how far the credits and planned passes are below the target, 0 once they reach it.
+        """
+        return max(0.0, self.target_kg_per_ha - self.planned_kg_per_ha)
+
 
 class NitrogenCalculator:
     """

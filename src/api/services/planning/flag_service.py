@@ -75,7 +75,10 @@ class FlagService:
 
         nitrogen_plan = self.nitrogen.plan(season)
         if nitrogen_plan is not None:
-            flags.append(self._fertiliser_flag(FlagKind.ORGANIC_FERTILISER, nitrogen_plan))
+            if season.farmland.organic and round(nitrogen_plan.below_target_kg_per_ha) > 0:
+                flags.append(self._organic_below_target_flag(nitrogen_plan))
+            else:
+                flags.append(self._fertiliser_flag(FlagKind.ORGANIC_FERTILISER, nitrogen_plan))
             flags.append(self._fertiliser_flag(FlagKind.MINERAL_FERTILISER, nitrogen_plan))
 
         return flags
@@ -221,6 +224,20 @@ class FlagService:
             return FlagResponse(kind=kind, state=FlagState.REQUIRED, reason=required_reason)
 
         return FlagResponse(kind=kind, state=FlagState.NOT_REQUIRED, reason=not_required_reason)
+
+    @staticmethod
+    def _organic_below_target_flag(nitrogen_plan: NitrogenPlanResult) -> FlagResponse:
+        """
+        Build the organic fertiliser flag for an organic farmland whose plan is below its target.
+
+        :param nitrogen_plan: (NitrogenPlanResult) the farmland's nitrogen plan.
+        :return: (FlagResponse) the required flag.
+        """
+        return FlagResponse(
+            kind=FlagKind.ORGANIC_FERTILISER,
+            state=FlagState.REQUIRED,
+            reason=f"{round(nitrogen_plan.below_target_kg_per_ha)} kg/ha below target",
+        )
 
     @staticmethod
     def _fertiliser_flag(kind: FlagKind, nitrogen_plan: NitrogenPlanResult) -> FlagResponse:

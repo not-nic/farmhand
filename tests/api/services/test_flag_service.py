@@ -5,7 +5,7 @@ Python module containing unit tests for the flag service.
 import pytest
 
 from src.api.constants import FieldEventKind, FlagKind, FlagState, NitrogenSource
-from src.api.core.db.models import NitrogenPass, SeasonFarmland
+from src.api.core.db.models import Farmland, NitrogenPass, SeasonFarmland
 from src.api.core.repositories import SeasonFarmlandEventRepository
 from src.api.services.planning import FlagService, LimePlanService, NitrogenPlanService
 
@@ -144,6 +144,48 @@ class TestFlagService:
         flags = FlagService(LimePlanService(), nitrogen).get_flags(season)
 
         assert next(flag for flag in flags if flag.kind == kind).state == expected_state
+
+    @pytest.mark.parametrize(
+        "rates, expected_state",
+        [([], FlagState.REQUIRED), ([60], FlagState.REQUIRED), ([None], FlagState.DONE)],
+        ids=["no passes", "spread but short", "spread to target"],
+    )
+    async def test_get_flags_requires_organic_fertiliser_until_an_organic_farmland_meets_its_target(
+        self,
+        db,
+        organic_farmland: Farmland,
+        cropped_seasons: list[SeasonFarmland],
+        rates: list[int | None],
+        expected_state: FlagState,
+    ) -> None:
+        """
+        Test that the organic fertiliser flag is required when an organic farmland is short of nitrogen.
+
+        :param db: (AsyncSession) database session fixture
+        :param organic_farmland: (Farmland) the precision farming farmland, marked organic
+        :param cropped_seasons: (list[SeasonFarmland]) four seasons on the farmland
+        :param rates: (list[int | None]) the rate of each spread manure pass, None to fill the rest
+        :param expected_state: (FlagState) the expected flag state
+        """
+        season = cropped_seasons[0]
+        nitrogen = NitrogenPlanService.from_db(db)
+        await nitrogen.passes.bulk_create(
+            season.id,
+            [
+                NitrogenPass(pass_number=number, source=NitrogenSource.MANURE, kg_per_ha=rate)
+                for number, rate in enumerate(rates, start=1)
+            ],
+        )
+        await nitrogen.events.refresh(season, ["passes"])
+        for nitrogen_pass in season.passes:
+            await nitrogen.apply_pass(season, nitrogen_pass.id, None)
+        await nitrogen.events.save()
+        await nitrogen.events.refresh(season, ["events", "passes"])
+
+        flags = FlagService(LimePlanService(), nitrogen).get_flags(season)
+
+        organic_flag = next(flag for flag in flags if flag.kind == FlagKind.ORGANIC_FERTILISER)
+        assert organic_flag.state == expected_state
 
     async def test_get_flags_omits_lime_and_fertiliser_on_a_base_game_farm(
         self, db, limed_season_farmlands: list[SeasonFarmland]
