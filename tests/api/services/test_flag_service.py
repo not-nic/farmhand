@@ -4,8 +4,8 @@ Python module containing unit tests for the flag service.
 
 import pytest
 
-from src.api.constants import FieldEventKind, FlagKind, FlagState
-from src.api.core.db.models import SeasonFarmland
+from src.api.constants import FieldEventKind, FlagKind, FlagState, NitrogenSource
+from src.api.core.db.models import NitrogenPass, SeasonFarmland
 from src.api.core.repositories import SeasonFarmlandEventRepository
 from src.api.services.planning import FlagService, LimePlanService, NitrogenPlanService
 
@@ -122,12 +122,20 @@ class TestFlagService:
 
         :param db: (AsyncSession) database session fixture
         :param cropped_seasons: (list[SeasonFarmland]) four seasons on a precision farming farmland
-        :param applied_passes: (list[int]) positions of the default passes to apply
+        :param applied_passes: (list[int]) positions of the slurry then solid fertiliser passes to apply
         :param kind: (FlagKind) the fertiliser flag being checked
         :param expected_state: (FlagState) the expected flag state
         """
         season = cropped_seasons[0]
         nitrogen = NitrogenPlanService.from_db(db)
+        await nitrogen.passes.bulk_create(
+            season.id,
+            [
+                NitrogenPass(pass_number=1, source=NitrogenSource.SLURRY),
+                NitrogenPass(pass_number=2, source=NitrogenSource.SOLID_FERTILIZER),
+            ],
+        )
+        await nitrogen.events.refresh(season, ["passes"])
         for pass_number in applied_passes:
             await nitrogen.apply_pass(season, None, pass_number)
             await nitrogen.events.save()

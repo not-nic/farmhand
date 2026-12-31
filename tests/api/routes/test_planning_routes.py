@@ -468,7 +468,7 @@ class TestPlanningRoutes:
         self, client, session, farms, precision_farming_season, precision_farming_wheat
     ) -> None:
         """
-        Test that a nitrogen plan update returns its passes in the order sent, numbered by position.
+        Test that a nitrogen plan update returns its passes in the order sent, numbered by position, with their timing and due month.
 
         :param client: (TestClient) FastAPI test client.
         :param session: (str) the user's session token.
@@ -486,17 +486,20 @@ class TestPlanningRoutes:
             json={
                 "passes": [
                     {"source": "liquid_fertilizer", "kg_per_ha": 40},
-                    {"source": "digestate", "kg_per_ha": 20},
-                    {"source": "liquid_fertilizer"},
+                    {"source": "digestate", "kg_per_ha": 20, "timing": "growth"},
+                    {"source": "liquid_fertilizer", "timing": "growth"},
                 ]
             },
         )
 
         assert result.status_code == status.HTTP_200_OK
-        assert [(item["pass_number"], item["source"]) for item in result.json()["passes"]] == [
-            (1, "liquid_fertilizer"),
-            (2, "digestate"),
-            (3, "liquid_fertilizer"),
+        assert [
+            (item["pass_number"], item["source"], item["timing"], item["due_month"])
+            for item in result.json()["passes"]
+        ] == [
+            (1, "liquid_fertilizer", "sowing", "September"),
+            (2, "digestate", "growth", "September"),
+            (3, "liquid_fertilizer", "growth", "June"),
         ]
 
     @pytest.mark.parametrize(
@@ -548,7 +551,7 @@ class TestPlanningRoutes:
     @pytest.mark.parametrize(
         "spread_last, organic_sources, conventional_sources",
         [
-            (False, ["slurry", "manure"], ["slurry", "liquid_fertilizer"]),
+            (False, ["slurry", "manure"], ["slurry", "solid_fertilizer"]),
             (True, ["slurry", "solid_fertilizer"], ["slurry", "solid_fertilizer"]),
         ],
         ids=["unspread passes switch", "spread passes stay"],
@@ -650,12 +653,13 @@ class TestPlanningRoutes:
         assert first_pass["applied"] is True
 
     @pytest.mark.parametrize(
-        "organic_source, kg_per_ha, undo, expected_status",
+        "organic_source, kg_per_ha, timing, undo, expected_status",
         [
-            ("slurry", None, False, status.HTTP_409_CONFLICT),
-            ("manure", 10, False, status.HTTP_409_CONFLICT),
-            ("manure", None, False, status.HTTP_200_OK),
-            ("slurry", None, True, status.HTTP_200_OK),
+            ("slurry", None, "sowing", False, status.HTTP_409_CONFLICT),
+            ("manure", 10, "sowing", False, status.HTTP_409_CONFLICT),
+            ("manure", None, "growth", False, status.HTTP_409_CONFLICT),
+            ("manure", None, "sowing", False, status.HTTP_200_OK),
+            ("slurry", None, "sowing", True, status.HTTP_200_OK),
         ],
     )
     def test_nitrogen_update_locks_the_applied_pass_until_undone(
@@ -667,6 +671,7 @@ class TestPlanningRoutes:
         applied_organic_pass,
         organic_source,
         kg_per_ha,
+        timing,
         undo,
         expected_status,
     ) -> None:
@@ -680,6 +685,7 @@ class TestPlanningRoutes:
         :param applied_organic_pass: (NitrogenPass) applied organic pass fixture, manure first.
         :param organic_source: (str) the first pass's new source.
         :param kg_per_ha: (int | None) the first pass's new rate, None to leave it.
+        :param timing: (str) the first pass's new timing.
         :param undo: (bool) whether to delete the 'nitrogen_applied' event first.
         :param expected_status: (int) the expected response status.
         """
@@ -697,6 +703,7 @@ class TestPlanningRoutes:
                         "id": str(applied_organic_pass.id),
                         "source": organic_source,
                         "kg_per_ha": kg_per_ha,
+                        "timing": timing,
                     },
                     {"source": "liquid_fertilizer"},
                 ]
@@ -705,7 +712,7 @@ class TestPlanningRoutes:
 
         assert result.status_code == expected_status
 
-    @pytest.mark.parametrize("chopped_straw", [True, False])
+    @pytest.mark.parametrize("chopped_straw, with_passes", [(True, False), (False, True)])
     def test_nitrogen_update_sets_chopped_straw_in_a_farmlands_only_season(
         self,
         client,
@@ -714,9 +721,10 @@ class TestPlanningRoutes:
         precision_farming_season,
         precision_farming_wheat,
         chopped_straw,
+        with_passes,
     ) -> None:
         """
-        Test that chopped straw is added or removed when the farmland has a single season.
+        Test that chopped straw is added or removed when the farmland has a single season, and passes are only saved when sent.
 
         :param client: (TestClient) FastAPI test client.
         :param session: (str) the user's session token.
@@ -724,17 +732,80 @@ class TestPlanningRoutes:
         :param precision_farming_season: (Season) active precision farming season fixture.
         :param precision_farming_wheat: (Crop) Wheat with nitrogen targets fixture.
         :param chopped_straw: (bool) whether the straw is chopped.
+        :param with_passes: (bool) whether the update also sends passes.
         """
         number = precision_farming_season.number
         client.put(self.season_farmland_url(farms[1].id, number, 1), json={"crop": "WHEAT"})
+        update = {"chopped_straw": chopped_straw}
+        if with_passes:
+            update["passes"] = [{"source": "slurry"}]
 
-        result = client.put(
-            self.nitrogen_url(farms[1].id, number, 1),
-            json={"chopped_straw": chopped_straw, "passes": [{"source": "slurry"}]},
-        )
+        result = client.put(self.nitrogen_url(farms[1].id, number, 1), json=update)
 
         assert result.status_code == status.HTTP_200_OK
         assert result.json()["credits"]["chopped_straw"] is chopped_straw
+        assert (result.json()["passes"][0]["id"] is not None) is with_passes
+
+    @pytest.mark.parametrize(
+        "organic, expected_sources",
+        [(False, ["solid_fertilizer"]), (True, [])],
+        ids=["solid fertiliser", "none when organic"],
+    )
+    def test_default_nitrogen_plan_is_a_solid_fertiliser_pass_unless_organic(
+        self,
+        client,
+        session,
+        farms,
+        precision_farming_season,
+        precision_farming_wheat,
+        organic,
+        expected_sources,
+    ) -> None:
+        """
+        Test that a farmland with no saved passes defaults to one solid fertiliser pass, or none when organic.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param precision_farming_season: (Season) active precision farming season fixture.
+        :param precision_farming_wheat: (Crop) Wheat with nitrogen targets fixture.
+        :param organic: (bool) whether the farmland is organic.
+        :param expected_sources: (list[str]) the sources of the default passes.
+        """
+        number = precision_farming_season.number
+        client.patch(
+            f"{settings.API_V1_STR}/farms/{farms[1].id}/farmlands/1", json={"organic": organic}
+        )
+        client.put(self.season_farmland_url(farms[1].id, number, 1), json={"crop": "WHEAT"})
+
+        plan = client.get(self.farmland_plan_url(farms[1].id, number, 1)).json()["nitrogen"]
+
+        assert [item["source"] for item in plan["passes"]] == expected_sources
+
+    def test_nitrogen_update_on_a_completed_season_returns_409(
+        self, client, session, farms, precision_farming_season, precision_farming_wheat
+    ) -> None:
+        """
+        Test that updating a nitrogen plan returns a 409 once the season is completed.
+
+        :param client: (TestClient) FastAPI test client.
+        :param session: (str) the user's session token.
+        :param farms: (list[Farm]) farms fixture.
+        :param precision_farming_season: (Season) active precision farming season fixture.
+        :param precision_farming_wheat: (Crop) Wheat with nitrogen targets fixture.
+        """
+        number = precision_farming_season.number
+        client.put(self.season_farmland_url(farms[1].id, number, 1), json={"crop": "WHEAT"})
+        created = client.post(f"{settings.API_V1_STR}/farms/{farms[1].id}/seasons")
+        client.post(
+            f"{settings.API_V1_STR}/farms/{farms[1].id}/seasons/{created.json()['number']}/start"
+        )
+
+        result = client.put(
+            self.nitrogen_url(farms[1].id, number, 1), json={"passes": [{"source": "slurry"}]}
+        )
+
+        assert result.status_code == status.HTTP_409_CONFLICT
 
     def test_crop_estimates_use_the_requested_seasons_passes(
         self,
