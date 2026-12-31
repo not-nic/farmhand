@@ -16,6 +16,7 @@ from src.api.constants import (
     FlagKind,
     FlagState,
     NitrogenSource,
+    NitrogenTiming,
     SeasonStatus,
     SoilTypes,
 )
@@ -72,6 +73,11 @@ class NitrogenPassResponse(BaseModel):
     cost: float
     applied: bool
     event_id: UUID | None = None
+    timing: NitrogenTiming
+    due_month: str | None = None
+    fills_rest: bool
+    kg_per_soil: SoilTypeValues
+    allocated: bool
 
 
 class NitrogenPlanResponse(BaseModel):
@@ -85,6 +91,9 @@ class NitrogenPlanResponse(BaseModel):
     target_kg_per_ha: float
     in_place_kg_per_ha: float
     nitrogen_targets: SoilTypeValues
+    planned_kg_per_ha: float
+    in_place_kg_per_soil: SoilTypeValues
+    organic_rate_kg_per_ha: float
     source_options: list[NitrogenSource]
 
 
@@ -194,6 +203,7 @@ class NitrogenPassUpdate(BaseModel):
     id: UUID | None = None
     source: NitrogenSource
     kg_per_ha: float | None = Field(default=None, ge=0)
+    timing: NitrogenTiming = NitrogenTiming.SOWING
 
 
 class NitrogenPlanUpdate(BaseModel):
@@ -204,7 +214,7 @@ class NitrogenPlanUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     chopped_straw: bool | None = None
-    passes: list[NitrogenPassUpdate]
+    passes: list[NitrogenPassUpdate] | None = None
 
 
 class EventCreateRequest(BaseModel):

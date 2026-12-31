@@ -165,6 +165,15 @@ class NitrogenSource(StrEnum):
         return self in (NitrogenSource.SLURRY, NitrogenSource.MANURE, NitrogenSource.DIGESTATE)
 
 
+class NitrogenTiming(StrEnum):
+    """
+    When a nitrogen pass is spread: at sowing, or while the crop is growing.
+    """
+
+    SOWING = "sowing"
+    GROWTH = "growth"
+
+
 class FieldEventKind(StrEnum):
     """
     Kinds of field event recorded against a farmland's season.

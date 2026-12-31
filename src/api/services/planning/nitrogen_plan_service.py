@@ -8,7 +8,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api.constants import FieldEventKind, NitrogenSource, SeasonStatus
+from src.api.constants import FieldEventKind, NitrogenSource, NitrogenTiming, SeasonStatus
 from src.api.core.db.models import Crop, Farmland, NitrogenPass, SeasonFarmland
 from src.api.core.repositories import (
     NitrogenPassRepository,
@@ -20,6 +20,7 @@ from src.api.core.schema.seasons.planning import (
     NitrogenAppliedPayload,
     NitrogenCreditsResponse,
     NitrogenPassResponse,
+    NitrogenPassUpdate,
     NitrogenPlanResponse,
     NitrogenPlanUpdate,
 )
@@ -29,6 +30,7 @@ from src.api.services.calculations.nitrogen import (
     NitrogenPlanResult,
 )
 from src.api.services.planning.nitrogen_rules import (
+    NitrogenPlanLockedError,
     check_passes_allowed,
     check_spread_passes_unchanged,
 )
@@ -121,12 +123,20 @@ class NitrogenPlanService:
                     cost=item.cost,
                     applied=item.applied,
                     event_id=events[item.id].id if item.id in events else None,
+                    timing=item.timing,
+                    due_month=item.due_month,
+                    fills_rest=item.fills_rest,
+                    kg_per_soil=item.kg_per_soil,
+                    allocated=item.allocated,
                 )
                 for item in result.passes
             ],
             target_kg_per_ha=result.target_kg_per_ha,
             in_place_kg_per_ha=result.in_place_kg_per_ha,
             nitrogen_targets=result.nitrogen_targets,
+            planned_kg_per_ha=result.planned_kg_per_ha,
+            in_place_kg_per_soil=result.in_place_kg_per_soil,
+            organic_rate_kg_per_ha=result.organic_rate_kg_per_ha,
             source_options=[
                 source
                 for source in NitrogenSource
@@ -141,37 +151,59 @@ class NitrogenPlanService:
         Update a farmland's nitrogen passes, keeping any that are spread.
 
         :param season: (SeasonFarmland) the farmland's season.
-        :param update: (NitrogenPlanUpdate) the new passes and chopped straw flag.
+        :param update: (NitrogenPlanUpdate) the new passes and chopped straw flag, no passes leaves the saved ones.
         :return: (NitrogenPlanResponse) the updated nitrogen plan.
         :raises: ValueError if the farm isn't Precision Farming, there's no crop, or a pass is invalid.
-        :raises: NitrogenPlanLockedError if the update changes a spread pass.
+        :raises: NitrogenPlanLockedError if the season is completed, or the update changes a spread pass.
         """
+        if season.season.status == SeasonStatus.COMPLETED:
+            raise NitrogenPlanLockedError("A completed season's nitrogen plan can't be changed.")
         if not season.farmland.is_precision_farming:
             raise ValueError("Nitrogen plans are only available on Precision Farming farms.")
         if season.crop is None:
             raise ValueError("This farmland has no crop assigned for this season.")
 
-        spread = [item for item in season.passes if item.id in season.applied_nitrogen_events]
-        spread_ids = {item.id for item in spread}
-        spread_numbers = {item.pass_number for item in spread}
-        check_spread_passes_unchanged(season.passes, spread_ids, update.passes)
-        check_passes_allowed(season.farmland.organic, update.passes, spread_numbers)
-
+        if update.passes is not None:
+            await self._replace_passes(season, update.passes)
         if update.chopped_straw is not None:
             season.chopped_straw = update.chopped_straw
-        await self.passes.delete_for_season_farmland(season.id, spread_ids)
-        await self.passes.bulk_create(
-            season.id,
-            [
-                NitrogenPass(pass_number=number, source=item.source, kg_per_ha=item.kg_per_ha)
-                for number, item in enumerate(update.passes, start=1)
-                if number not in spread_numbers
-            ],
-        )
         await self.season_farmlands.save()
         await self.season_farmlands.refresh(season, ["passes"])
 
         return self.response(season, self.plan(season))
+
+    async def _replace_passes(
+        self, season: SeasonFarmland, requested: list[NitrogenPassUpdate]
+    ) -> None:
+        """
+        Replace a season's unspread passes with the requested ones, keeping any that are spread.
+
+        :param season: (SeasonFarmland) the farmland's season.
+        :param requested: (list[NitrogenPassUpdate]) the requested passes, in order.
+        :raises: ValueError if a pass is invalid.
+        :raises: NitrogenPlanLockedError if the update changes a spread pass.
+        """
+        spread = [item for item in season.passes if item.id in season.applied_nitrogen_events]
+        spread_ids = {item.id for item in spread}
+        spread_numbers = {item.pass_number for item in spread}
+        check_spread_passes_unchanged(season.passes, spread_ids, requested)
+        check_passes_allowed(season.farmland.organic, requested, spread_numbers)
+
+        await self.passes.delete_for_season_farmland(season.id, spread_ids)
+        await self.passes.bulk_create(
+            season.id,
+            [
+                NitrogenPass(
+                    pass_number=number,
+                    source=item.source,
+                    kg_per_ha=item.kg_per_ha,
+                    timing=item.timing,
+                    allocated=False,
+                )
+                for number, item in enumerate(requested, start=1)
+                if number not in spread_numbers
+            ],
+        )
 
     def switch_sources(self, farmland: Farmland) -> None:
         """
@@ -267,19 +299,25 @@ class NitrogenPlanService:
         Get the source that finishes a farmland's nitrogen plan by default.
 
         :param organic: (bool) if the farmland is organic.
-        :return: (NitrogenSource) manure on an organic farmland, else liquid fertiliser.
+        :return: (NitrogenSource) manure on an organic farmland, else solid fertiliser.
         """
-        return NitrogenSource.MANURE if organic else NitrogenSource.LIQUID_FERTILIZER
+        return NitrogenSource.MANURE if organic else NitrogenSource.SOLID_FERTILIZER
 
-    @classmethod
-    def _default_passes(cls, organic: bool) -> list[NitrogenPass]:
+    @staticmethod
+    def _default_passes(organic: bool) -> list[NitrogenPass]:
         """
-        Get the default nitrogen passes: slurry, then the finishing source.
+        Get the default nitrogen passes: one solid fertiliser pass finishing the plan, none on an organic farmland.
 
         :param organic: (bool) if the farmland is organic.
         :return: (list[NitrogenPass]) the unsaved passes.
         """
+        if organic:
+            return []
         return [
-            NitrogenPass(pass_number=1, source=NitrogenSource.SLURRY),
-            NitrogenPass(pass_number=2, source=cls._finishing_source(organic)),
+            NitrogenPass(
+                pass_number=1,
+                source=NitrogenSource.SOLID_FERTILIZER,
+                timing=NitrogenTiming.SOWING,
+                allocated=False,
+            )
         ]

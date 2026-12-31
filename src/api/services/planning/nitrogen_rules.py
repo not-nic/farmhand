@@ -18,7 +18,7 @@ def check_spread_passes_unchanged(
     stored: list[NitrogenPass], spread_ids: set[UUID], requested: list[NitrogenPassUpdate]
 ) -> None:
     """
-    Check every spread pass stays in place with the same source and no new rate.
+    Check every spread pass stays in place with the same source and timing and no new rate.
 
     :param stored: (list[NitrogenPass]) the saved passes.
     :param spread_ids: (set[UUID]) the ids of the passes already spread.
@@ -37,6 +37,10 @@ def check_spread_passes_unchanged(
         if requested[index].source != nitrogen_pass.source:
             raise NitrogenPlanLockedError(
                 f"Nitrogen pass '{nitrogen_pass.id}' is spread and can't be changed."
+            )
+        if requested[index].timing != nitrogen_pass.timing:
+            raise NitrogenPlanLockedError(
+                f"Nitrogen pass '{nitrogen_pass.id}' is spread; its timing can't be changed."
             )
         if requested[index].kg_per_ha is not None:
             raise NitrogenPlanLockedError(
